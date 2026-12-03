@@ -43,6 +43,19 @@ Tu incarnes un étranger qui va de village en village (point jaune « toi » sur
 - **Sauvegarde automatique** chaque mois de jeu et quand l'appli passe en arrière-plan.
   « Nouveau » (deux appuis) recrée un monde.
 
+## Rendu ASCII détaillé
+
+- Chaque case est une petite image en pixel art (10 × 6), dessinée par du code (`scripts/ui/sprites.gd`) :
+  herbe, arbres éclairés, champs qui changent avec les saisons, pavés, murs de pierre, planchers,
+  lits, autel coloré, puits, eau qui ondule, montagnes enneigées, hameaux vus de loin…
+  et les habitants (tête, habits à la couleur de leur culte, couronne du chef, robe des prêtres,
+  enfants plus petits, dormeurs allongés), le Voyageur en bleu avec sa lanterne.
+- Un shader (`scripts/ui/rendu_detaille.gdshader`) transforme chaque micro-pixel en caractère
+  de la rampe ` .,:;-~=+*xoX#%@` selon sa luminosité, dans sa couleur : sols discrets,
+  objets et personnages marqués. La nuit, tout s'assombrit sauf autour de la lanterne.
+- Bouton **Aa** : bascule entre le rendu détaillé et le rendu classique (un caractère par case).
+- Atlas des caractères : `polices/rampe.png` (régénérable avec `outils/rampe.py`).
+
 ## Le monde en ASCII (façon roguelike)
 
 - **Carte du monde** (200 × 200 cases) générée depuis la graine : plaines, prairies, forêts ♣,

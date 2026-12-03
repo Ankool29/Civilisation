@@ -21,6 +21,7 @@ func _process(_d: float) -> bool:
 		main.vue.avancer_minutes(5)
 	if f == 30:
 		_capture("/tmp/cap_village.png")
+
 		# Aller parler à un adulte de la place
 		for q in main.vue.pnj_pos:
 			if main.w.age(q) > 20 and main.vue.pnj_pos[q] in main.vue.vcarte.place:
@@ -43,6 +44,13 @@ func _process(_d: float) -> bool:
 		main.onglets.current_tab = 4
 	if f == 315:
 		_capture("/tmp/cap_carte.png")
+		main.onglets.current_tab = 1
+		main.vue.aller_vers_village(main.w.j_comm)
+	if f == 330:
+		main.vue.taille = 20
+		main.vue.queue_redraw()
+	if f == 340:
+		_capture("/tmp/cap_dezoom.png")
 		return true
 	return false
 

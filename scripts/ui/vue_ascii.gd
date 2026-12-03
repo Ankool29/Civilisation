@@ -14,6 +14,9 @@ const Terrain := preload("res://scripts/monde/terrain.gd")
 const VillageCarte := preload("res://scripts/monde/village_carte.gd")
 const Agregat := preload("res://scripts/sim/agregat.gd")
 const POLICE := preload("res://polices/DejaVuSansMono.ttf")
+const Sprites := preload("res://scripts/ui/sprites.gd")
+const SHADER := preload("res://scripts/ui/rendu_detaille.gdshader")
+const RAMPE := preload("res://polices/rampe.png")
 
 const MIN_PAS_VILLAGE := 5
 
@@ -26,9 +29,16 @@ var chemin: Array = []
 var but_pnj := -1              # habitant à rejoindre pour lui parler
 var but_village := -1          # village à rejoindre sur la carte du monde
 var selection := -1
-var taille := 22
+var taille := 28
 var decalage := Vector2.ZERO   # déplacement de la caméra (glisser)
 var actif := true              # faux quand une fenêtre recouvre la vue
+var detaille := true           # rendu ASCII détaillé (sinon : un caractère par case)
+var sprites = Sprites.new()
+var _rendu: ColorRect
+var _calque: Control
+var _scene: Image
+var _scene_tex: ImageTexture
+var _image_eau := -1
 
 var pnj_pos := {}
 var pnj_chemin := {}
@@ -46,13 +56,28 @@ var _dernier_jour := -1
 func _ready() -> void:
 	clip_contents = true
 	_tactile = DisplayServer.is_touchscreen_available()
+	# Rendu détaillé : un rectangle couvert par le shader, puis un calque pour les textes
+	_rendu = ColorRect.new()
+	_rendu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_rendu.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = SHADER
+	mat.set_shader_parameter("glyphes", RAMPE)
+	mat.set_shader_parameter("nb_glyphes", 16.0)
+	_rendu.material = mat
+	add_child(_rendu)
+	_calque = Control.new()
+	_calque.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_calque.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_calque.draw.connect(_dessiner_calque)
+	add_child(_calque)
 	var boite := VBoxContainer.new()
 	boite.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	boite.offset_left = -62
 	boite.offset_top = 40
 	boite.offset_right = -6
 	add_child(boite)
-	for t in [["+", 3], ["−", -3], ["◎", 0], ["⏳", 99]]:
+	for t in [["+", 3], ["−", -3], ["◎", 0], ["⏳", 99], ["Aa", 98]]:
 		var b := Button.new()
 		b.text = t[0]
 		b.custom_minimum_size = Vector2(52, 52)
@@ -64,8 +89,11 @@ func _ready() -> void:
 				99:
 					avancer_minutes(60)
 					message("Tu patientes une heure.")
+				98:
+					detaille = not detaille
+					message("Rendu détaillé." if detaille else "Rendu classique.")
 				_:
-					taille = clampi(taille + v, 12, 40)
+					taille = clampi(taille + v, 14, 52)
 			queue_redraw())
 		boite.add_child(b)
 
@@ -252,6 +280,11 @@ func pnj_en(p: Vector2i) -> int:
 # ======================================================================
 
 func _process(delta: float) -> void:
+	if detaille and w != null:
+		var ie := int(Time.get_ticks_msec() / 700) % 3
+		if ie != _image_eau:  # l'eau ondule
+			_image_eau = ie
+			queue_redraw()
 	for msg in _messages:
 		msg[1] -= delta
 	if not _messages.is_empty() and _messages[0][1] <= 0.0:
@@ -372,13 +405,17 @@ func message(t: String) -> void:
 # ======================================================================
 
 func _cellule() -> Vector2:
+	## Taille d'une case à l'écran.
+	if detaille:
+		var cw := taille * 0.25
+		return Vector2(Sprites.MX * cw, Sprites.MY * cw * 1.65)
 	return Vector2(POLICE.get_char_size(ord("M"), taille).x, roundf(taille * 1.12))
 
 
 func _origine() -> Vector2:
 	## Case (fractionnaire) affichée en haut à gauche.
 	var cel := _cellule()
-	return Vector2(joueur) + decalage - Vector2(size.x / cel.x, size.y / cel.y) * 0.5
+	return Vector2(joueur) + decalage - Vector2(size.x / cel.x, size.y / cel.y) * 0.5 + Vector2(0.5, 0.5)
 
 
 func ecran_vers_case(pos: Vector2) -> Vector2i:
@@ -387,9 +424,19 @@ func ecran_vers_case(pos: Vector2) -> Vector2i:
 	return Vector2i(floori(o.x + pos.x / cel.x), floori(o.y + pos.y / cel.y))
 
 
+func _saison() -> int:
+	return mini(3, posmod(w.jour, 360) / 90)
+
+
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.045, 0.05))
+	if _calque:
+		_calque.queue_redraw()
 	if w == null:
+		return
+	_rendu.visible = detaille
+	if detaille:
+		_composer()
 		return
 	var cel := _cellule()
 	var o := _origine()
@@ -401,7 +448,7 @@ func _draw() -> void:
 	var ny := ceili(size.y / cel.y) + 2
 	var asc := POLICE.get_ascent(taille)
 	var lum := lumiere()
-	var saison: int = mini(3, posmod(w.jour, 360) / 90)
+	var saison := _saison()
 	var occupes := {}
 	if au_village:
 		for pid in pnj_pos:
@@ -435,34 +482,181 @@ func _draw() -> void:
 				draw_string(POLICE, pos + Vector2(0, asc), gp[0], HORIZONTAL_ALIGNMENT_LEFT, -1, taille, (gp[1] as Color) * Color(l, l, l))
 				continue
 			if c == joueur:
+				var pj := Vector2((joueur.x - o.x) * cel.x, (joueur.y - o.y) * cel.y)
+				draw_rect(Rect2(pj, cel), Color(0.15, 0.12, 0.0))
+				draw_string(POLICE, pj + Vector2(0, asc), "@", HORIZONTAL_ALIGNMENT_LEFT, -1, taille, Color(1.0, 0.9, 0.3))
 				continue
 			draw_string(POLICE, pos + Vector2(0, asc), g[0], HORIZONTAL_ALIGNMENT_LEFT, -1, taille, col * Color(l, l, l))
-	# Le Voyageur
-	var pj := Vector2((joueur.x - o.x) * cel.x, (joueur.y - o.y) * cel.y)
-	draw_rect(Rect2(pj, cel), Color(0.15, 0.12, 0.0))
-	draw_string(POLICE, pj + Vector2(0, asc), "@", HORIZONTAL_ALIGNMENT_LEFT, -1, taille, Color(1.0, 0.9, 0.3))
+
+
+func _composer() -> void:
+	## Rendu détaillé : on assemble une petite image (un sprite par case),
+	## que le shader transforme en caractères.
+	var cel := _cellule()
+	var o := _origine()
+	var x0 := floori(o.x)
+	var y0 := floori(o.y)
+	var nx := ceili(size.x / cel.x) + 2
+	var ny := ceili(size.y / cel.y) + 2
+	var iw := nx * Sprites.MX
+	var ih := ny * Sprites.MY
+	if _scene == null or _scene.get_width() != iw or _scene.get_height() != ih:
+		_scene = Image.create(iw, ih, false, Image.FORMAT_RGBA8)
+		_scene_tex = ImageTexture.create_from_image(_scene)
+		(_rendu.material as ShaderMaterial).set_shader_parameter("scene", _scene_tex)
+	_scene.fill(Color.BLACK)
+	var saison := _saison()
+	var image_eau := int(Time.get_ticks_msec() / 700) % 3
+	var occupes := {}
+	if au_village:
+		for pid in pnj_pos:
+			occupes[pnj_pos[pid]] = pid
+	var r := Rect2i(0, 0, Sprites.MX, Sprites.MY)
+	for j in ny:
+		for k in nx:
+			var c := Vector2i(x0 + k, y0 + j)
+			var dst := Vector2i(k * Sprites.MX, j * Sprites.MY)
+			var im: Image = _sprite_case(c, saison, image_eau)
+			if im == null:
+				continue
+			_scene.blit_rect(im, r, dst)
+			if occupes.has(c):
+				var pid: int = occupes[c]
+				_scene.blend_rect(_sprite_pnj(pid), r, dst)
+				if pid == selection:
+					_scene.blend_rect(sprites.obtenir("cadre", Sprites.selection_cadre), r, dst)
+			elif c == joueur:
+				_scene.blend_rect(sprites.obtenir("voyageur", func(): return Sprites.personne(Color("60d8ff"), Sprites.PEAUX[0], 3, false, false)), r, dst)
+	_scene_tex.update(_scene)
+	var mat := _rendu.material as ShaderMaterial
+	mat.set_shader_parameter("scene_taille", Vector2(iw, ih))
+	mat.set_shader_parameter("cellule", Vector2(cel.x / Sprites.MX, cel.y / Sprites.MY))
+	mat.set_shader_parameter("rect_taille", size)
+	mat.set_shader_parameter("decalage", Vector2((o.x - x0) * cel.x, (o.y - y0) * cel.y))
+	mat.set_shader_parameter("lumiere", lumiere())
+	mat.set_shader_parameter("lanterne", (Vector2(joueur) + Vector2(0.5, 0.5) - o) * cel)
+	mat.set_shader_parameter("rayon_lanterne", cel.x * 6.0)
+
+
+func _sprite_case(c: Vector2i, saison: int, image_eau: int) -> Image:
+	var v := absi(c.x * 7 + c.y * 13) % 6
+	if au_village:
+		if not vcarte.dans(c):
+			return null
+		var t: int = vcarte.type[vcarte.i(c)]
+		match t:
+			VillageCarte.T.HERBE:
+				return sprites.obtenir("h%d%d" % [v, saison], func(): return Sprites.herbe(v, saison))
+			VillageCarte.T.ARBRE:
+				return sprites.obtenir("a%d%d" % [v, saison], func(): return Sprites.arbre_village(v, saison))
+			VillageCarte.T.CHEMIN:
+				return sprites.obtenir("r%d%d" % [v, saison], func(): return Sprites.route(v, saison))
+			VillageCarte.T.PAVE:
+				return sprites.obtenir("p%d" % v, func(): return Sprites.pave(v))
+			VillageCarte.T.MUR:
+				var noble: bool = vcarte.car[vcarte.i(c)] in ["═", "║", "╔", "╗", "╚", "╝"]
+				return sprites.obtenir("m%d%s" % [v, noble], func(): return Sprites.mur(v, noble))
+			VillageCarte.T.PORTE:
+				return sprites.obtenir("porte", Sprites.porte)
+			VillageCarte.T.PLANCHER:
+				return sprites.obtenir("pl%d" % v, func(): return Sprites.plancher(v))
+			VillageCarte.T.CHAMP:
+				var y2 := c.y % 2
+				return sprites.obtenir("c%d%d%d" % [v, saison, y2], func(): return Sprites.champ(v, saison, 0, y2))
+			VillageCarte.T.PUITS:
+				return sprites.obtenir("puits", func(): return Sprites.puits(0))
+			VillageCarte.T.AUTEL:
+				var col: Color = vcarte.coul[vcarte.i(c)]
+				return sprites.obtenir("autel" + col.to_html(), func(): return Sprites.autel(0, col))
+			VillageCarte.T.MEUBLE:
+				var m: String = vcarte.car[vcarte.i(c)]
+				return sprites.obtenir("meuble" + m, func(): return Sprites.meuble(0, m))
+		return null
+	if not terrain.dans(c.x, c.y):
+		return null
+	var vg: int = terrain.var_glyphe[terrain.i(c.x, c.y)] % 6
+	var vil: int = terrain.village[terrain.i(c.x, c.y)]
+	if vil >= 0:
+		var col: Color = w.religions[w.communautes[vil]["religion_maj"]]["couleur"] if w.population(vil) > 0 else Color(0.4, 0.4, 0.4)
+		return sprites.obtenir("v%d%d%s" % [vg, saison, col.to_html()], func(): return Sprites.hameau(vg, col, saison))
+	match int(terrain.cases[terrain.i(c.x, c.y)]):
+		Terrain.T.HERBE:
+			return sprites.obtenir("h%d%d" % [vg, saison], func(): return Sprites.herbe(vg, saison))
+		Terrain.T.PRAIRIE:
+			return sprites.obtenir("pr%d%d" % [vg, saison], func(): return Sprites.prairie(vg, saison))
+		Terrain.T.FORET:
+			return sprites.obtenir("f%d%d" % [vg, saison], func(): return Sprites.foret(vg, saison))
+		Terrain.T.COLLINE:
+			return sprites.obtenir("co%d%d" % [vg, saison], func(): return Sprites.colline(vg, saison))
+		Terrain.T.MONTAGNE:
+			return sprites.obtenir("mo%d" % vg, func(): return Sprites.montagne(vg))
+		Terrain.T.EAU:
+			return sprites.obtenir("e%d%d" % [vg, image_eau], func(): return Sprites.eau(vg, image_eau, false))
+		Terrain.T.RIVIERE:
+			return sprites.obtenir("ri%d%d" % [vg, image_eau], func(): return Sprites.eau(vg, image_eau, true))
+		Terrain.T.ROUTE:
+			return sprites.obtenir("r%d%d" % [vg, saison], func(): return Sprites.route(vg, saison))
+		Terrain.T.PONT:
+			return sprites.obtenir("po%d" % vg, func(): return Sprites.pont(vg))
+		Terrain.T.SABLE:
+			return sprites.obtenir("s%d" % vg, func(): return Sprites.sable(vg))
+	return null
+
+
+func _sprite_pnj(pid: int) -> Image:
+	var habit: Color = w.religion_de(pid)["couleur"]
+	var peau: int = int(w.peuples[w.p_peuple[pid]]["syl"]) % Sprites.PEAUX.size()
+	var role := 0
+	if w.communautes[w.p_comm[pid]]["chef"] == pid:
+		role = 1
+	elif w.p_role[pid] == 2:
+		role = 2
+	var enfant: bool = w.age(pid) < 14
+	var dort: bool = w.minute < 360 or w.minute >= 1320
+	if role == 0:
+		habit = habit.darkened(0.15 + 0.1 * (pid % 3))  # un peu de variété dans les habits
+	var cle := "pnj%s%d%d%s%s" % [habit.to_html(), peau, role, enfant, dort]
+	return sprites.obtenir(cle, func(): return Sprites.personne(habit, Sprites.PEAUX[peau], role, enfant, dort))
+
+
+func _dessiner_calque() -> void:
+	## Ce qui se dessine par-dessus la carte, dans les deux rendus.
+	if w == null:
+		return
+	var cel := _cellule()
+	var o := _origine()
+	# Repère autour du Voyageur (rendu détaillé)
+	if detaille:
+		var pj := (Vector2(joueur) - o) * cel
+		_calque.draw_rect(Rect2(pj, cel), Color(1.0, 0.9, 0.3, 0.9), false, 2.0)
 	# Chemin prévu
 	for k in mini(chemin.size(), 60):
 		var q: Vector2i = chemin[k]
 		var pq := Vector2((q.x - o.x + 0.5) * cel.x, (q.y - o.y + 0.5) * cel.y)
-		draw_circle(pq, 2.0, Color(1.0, 0.9, 0.3, 0.6))
+		_calque.draw_circle(pq, 2.5, Color(1.0, 0.9, 0.3, 0.7))
 	# Noms des villages sur la carte du monde
 	if not au_village:
 		for v in w.communautes.size():
 			var cc: Vector2i = terrain.comm_case[v]
-			var pv := Vector2((cc.x - o.x + 0.5) * cel.x, (cc.y - o.y - 1.6) * cel.y)
+			var pv := Vector2((cc.x - o.x + 0.5) * cel.x, (cc.y - o.y - 1.0) * cel.y)
 			if pv.x > -100 and pv.x < size.x + 100 and pv.y > -20 and pv.y < size.y + 20:
-				draw_string(POLICE, pv + Vector2(-100, 0), w.communautes[v]["nom"], HORIZONTAL_ALIGNMENT_CENTER, 200, maxi(12, taille - 6), Color(1, 1, 1, 0.9))
+				_calque.draw_string(POLICE, pv + Vector2(-100, 0), w.communautes[v]["nom"], HORIZONTAL_ALIGNMENT_CENTER, 200, 15, Color(1, 1, 1, 0.95))
+	# Nom de l'habitant choisi
+	if au_village and selection >= 0 and pnj_pos.has(selection):
+		var ps: Vector2i = pnj_pos[selection]
+		var pn := Vector2((ps.x - o.x + 0.5) * cel.x, (ps.y - o.y) * cel.y - 4)
+		_calque.draw_string(POLICE, pn + Vector2(-100, 0), w.nom(selection), HORIZONTAL_ALIGNMENT_CENTER, 200, 15, Color(1, 1, 0.8))
 	# En-tête : lieu et heure
+	var lum := lumiere()
 	var lieu: String = w.communautes[vcarte.cid]["nom"] if au_village else "Sur les routes"
-	draw_rect(Rect2(0, 0, size.x, 32), Color(0, 0, 0, 0.6))
-	draw_string(POLICE, Vector2(8, 23), "%s · %s%s" % [lieu, heure_texte(), " · nuit" if lum < 0.5 else ""], HORIZONTAL_ALIGNMENT_LEFT, size.x - 16, 18, Color(0.9, 0.9, 0.8))
+	_calque.draw_rect(Rect2(0, 0, size.x, 32), Color(0, 0, 0, 0.6))
+	_calque.draw_string(POLICE, Vector2(8, 23), "%s · %s%s" % [lieu, heure_texte(), " · nuit" if lum < 0.5 else ""], HORIZONTAL_ALIGNMENT_LEFT, size.x - 16, 18, Color(0.9, 0.9, 0.8))
 	# Messages
 	var y := size.y - 8.0 - _messages.size() * 24.0
 	if not _messages.is_empty():
-		draw_rect(Rect2(0, y - 6, size.x, size.y - y + 6), Color(0, 0, 0, 0.6))
+		_calque.draw_rect(Rect2(0, y - 6, size.x, size.y - y + 6), Color(0, 0, 0, 0.6))
 	for msg in _messages:
-		draw_string(POLICE, Vector2(8, y + 17), msg[0], HORIZONTAL_ALIGNMENT_LEFT, size.x - 16, 17, Color(1.0, 0.85, 0.5))
+		_calque.draw_string(POLICE, Vector2(8, y + 17), msg[0], HORIZONTAL_ALIGNMENT_LEFT, size.x - 16, 17, Color(1.0, 0.85, 0.5))
 		y += 24.0
 
 
@@ -505,7 +699,7 @@ func _gui_input(ev: InputEvent) -> void:
 		if _touches.size() >= 2:
 			var d := _ecart()
 			if _dist_pince > 0.0:
-				taille = clampi(roundi(taille * d / _dist_pince), 12, 40)
+				taille = clampi(roundi(taille * d / _dist_pince), 14, 52)
 			_dist_pince = d
 		else:
 			decalage -= ev.relative / _cellule()

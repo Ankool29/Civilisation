@@ -24,6 +24,10 @@ Le joueur n'a qu'un téléphone : il teste dans l'éditeur Godot Android. Écris
   `ui/vue_ascii.gd` (dessin, marche, `avancer_minutes()` fait tourner `w.pas()` toutes les 1440 min).
   État du joueur : `w.j_dehors`, `w.j_pos`, `w.minute`. Le voyage rapide `Joueur.voyager()` n'est plus
   utilisé par l'interface (on marche) mais reste pour les tests.
+- Rendu détaillé : `ui/sprites.gd` (images 10×6 par case, mises en cache ; alpha = importance :
+  0,45 pour les sols, 1 pour les objets et personnages), `ui/rendu_detaille.gdshader` (micro-pixel →
+  caractère de `polices/rampe.png`), `vue_ascii._composer()` assemble la scène visible chaque redessin.
+  Les textes par-dessus (en-tête, messages, noms, chemin) sont dessinés dans `_calque`.
 - `societe.gd` : interactions sociales (fonctions statiques sur `w`, appelées depuis world.gd :
   `mensuel`, `union_lointaine`, `rixe`, `demander_aide`, `imposer_tribut`). Ne preload pas world.gd.
 - Textes : passer par `W.elider()` (« de Uribar » → « d'Uribar ») ; `journal()` et `noter()` le font.
