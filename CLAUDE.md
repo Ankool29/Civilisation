@@ -13,6 +13,11 @@ Le joueur n'a qu'un téléphone : il teste dans l'éditeur Godot Android. Écris
   agissent sur ce qu'ils croient. Les souvenirs (`p_souvenirs`) alimentent les dialogues.
 - `history_gen.gd` : génère le monde et 150 ans d'histoire au niveau des communautés.
 - `dialogue.gd` : modèles de phrases ; `contexte()` prépare les données pour une future IA.
+- `societe.gd` : interactions sociales (fonctions statiques sur `w`, appelées depuis world.gd :
+  `mensuel`, `union_lointaine`, `rixe`, `demander_aide`, `imposer_tribut`). Ne preload pas world.gd.
+- Textes : passer par `W.elider()` (« de Uribar » → « d'Uribar ») ; `journal()` et `noter()` le font.
+- `mourir(pid, cause, par_comm, par)` : `par` = auteur de la mort (alimente les vendettas).
+- Sauvegardes anciennes : `world.migrer()` ajoute les clés manquantes au chargement.
 - `joueur.gd` : le Voyageur (joueur). État `j_*`, `p_avis`, `carnet` dans world.gd ;
   `VOYAGEUR = -2` sert d'identifiant (source/origine d'une rumeur). `agir()` renvoie
   {joueur, pnj, effet}.

@@ -187,6 +187,8 @@ static func agir(w, pid: int, id: String, rng: RandomNumberGenerator, cible := -
 			_rumeur(w, pid, acc, r, rng, cible, crime, false)
 		"denoncer":
 			_rumeur(w, pid, acc, r, rng, cible, crime, true)
+	r["pnj"] = W.elider(r["pnj"])
+	r["joueur"] = W.elider(r["joueur"])
 	var d := avis(w, pid) - avant
 	if absf(d) >= 1.0 and r["effet"] == "":
 		r["effet"] = "Son avis sur toi : %+d" % roundi(d)

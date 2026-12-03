@@ -50,4 +50,5 @@ static func charger(chemin := CHEMIN):
 	w.rng.seed = data["rng_seed"]
 	w.rng.state = data["rng_state"]
 	w._sale = true
+	w.migrer()
 	return w

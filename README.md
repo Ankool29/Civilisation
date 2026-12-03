@@ -43,6 +43,28 @@ Tu incarnes un étranger qui va de village en village (point jaune « toi » sur
 - **Sauvegarde automatique** chaque mois de jeu et quand l'appli passe en arrière-plan.
   « Nouveau » (deux appuis) recrée un monde.
 
+## Vie sociale entre villages et habitants
+
+- **Mariages entre villages** lors du commerce et des fêtes : l'un des époux déménage,
+  les deux villages se rapprochent.
+- **Fêtes religieuses** (une par culte et par an) : liens resserrés, **pèlerins** des villages
+  de même foi… et parfois **émeutes** contre les autres cultes quand la foi locale est hostile.
+- **Missionnaires** des cultes prosélytes chez les voisins : conversions, ou lapidation
+  (et rancune durable entre les deux villages).
+- **Entraide pendant les famines** : un voisin ami envoie des vivres… ou refuse, et on s'en souvient.
+- **Tributs** : après une guerre gagnée nettement, le vaincu paie pendant deux ans ;
+  il peut refuser, et la guerre reprend.
+- **Rixes, meurtres et vendettas** : ceux qui se haïssent en viennent aux mains ; un proche
+  exécuté ou tué peut être vengé. Les témoins accusent le meurtrier, et la justice s'en mêle.
+
+## Dialogues
+
+Chaque habitant a une **voix** selon son caractère dominant (bavard, dévot, colérique,
+timide, ambitieux, naïf), des **jurons** propres à son peuple et des **proverbes** de son culte.
+Il parle de sa vie : deuils, famille, enfants, récoltes et saisons, fête à venir, nouvelles
+du village et d'ailleurs, voisins appréciés ou détestés, tribut, ta réputation, légendes…
+Les bébés gazouillent, les enfants jouent, les ados rêvent de partir.
+
 ## Interface
 
 - Haut : date, vitesse (Pause, x1, x4, x12), « Nouveau » pour un autre monde.
@@ -57,9 +79,11 @@ Tu incarnes un étranger qui va de village en village (point jaune « toi » sur
 - `scripts/sim/history_gen.gd` : génération du monde et de son histoire
 - `scripts/sim/dialogue.gd` : répliques par modèles de phrases + `contexte()` pour une future IA
 - `scripts/sim/names.gd` : noms par peuple
+- `scripts/sim/societe.gd` : mariages lointains, fêtes, missionnaires, entraide, tributs, vendettas
 - `scripts/sim/joueur.gd` : le Voyageur (intentions, voyage, réputation)
 - `scripts/sim/sauvegarde.gd` : sauvegarde compressée dans `user://monde.sav`
 - `scripts/ui/` : interface (carte, onglets)
+- `tests/test_dialogues.gd` : échantillon de répliques
 - `tests/run_sim.gd` : simulation sans écran (`godot --headless --path . -s tests/run_sim.gd -- 42 10`)
 
 ## Feuille de route

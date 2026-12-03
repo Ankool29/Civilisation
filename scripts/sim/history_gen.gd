@@ -145,7 +145,7 @@ static func generer(w, graine: int, nb_comm := 5) -> void:
 
 
 static func _hist(w, comm: int, texte: String, autres: Array = []) -> void:
-	w.histoire.append({"jour": w.jour, "imp": 2, "comm": comm, "autres": autres, "texte": texte})
+	w.histoire.append({"jour": w.jour, "imp": 2, "comm": comm, "autres": autres, "texte": W.elider(texte)})
 
 
 static func _melanger(a: Array, rng: RandomNumberGenerator) -> void:
@@ -190,7 +190,7 @@ static func _schisme_hist(w, rng: RandomNumberGenerator, actives: Array) -> void
 	var opts: Array = W.PRECEPTES[cle]
 	pr[cle] = opts[rng.randi() % opts.size()]
 	var prophete := Names.nom(rng, w.peuples[c["peuple"]]["syl"])
-	var nr: int = w.nouvelle_religion(w.religions[parent]["deite"], pr, parent, "Voie de %s" % prophete)
+	var nr: int = w.nouvelle_religion(w.religions[parent]["deite"], pr, parent, "Voie " + W.de_nom(prophete))
 	var txt := "Schisme à %s : le prophète %s rompt avec %s et fonde %s." % [c["nom"], prophete, w.religions[parent]["le"], w.religions[nr]["le"]]
 	if rng.randf() < 0.5:
 		c["religion_officielle"] = nr

@@ -30,7 +30,7 @@ func _init() -> void:
 	print("--- SIMULATION : %d jours en %d ms (%.2f ms/jour, pire %.1f ms) ---" % [annees * 360, ms, float(ms) / (annees * 360), pire / 1000.0])
 	var compte := {}
 	for ev in w.evenements:
-		if ev["imp"] >= 1:
+		if ev["imp"] >= 1 or ev["texte"].begins_with("Rixe"):
 			print(w.date_texte(ev["jour"]), " | ", ev["texte"])
 		compte[ev["imp"]] = int(compte.get(ev["imp"], 0)) + 1
 	print("Événements par importance : ", compte)

@@ -9,6 +9,7 @@ extends RefCounted
 signal evenement(ev: Dictionary)
 
 const Names := preload("res://scripts/sim/names.gd")
+const Societe := preload("res://scripts/sim/societe.gd")
 
 # --- Temps -------------------------------------------------------------
 const JOURS_MOIS := 30
@@ -125,7 +126,7 @@ func nouvelle_religion(deite: String, preceptes: Dictionary, parent: int, nom_r 
 	religions.append({"id": id, "nom": nom_r, "deite": deite, "preceptes": preceptes, "parent": parent,
 		"fondation": jour, "couleur": COULEURS[id % COULEURS.size()], "fondateur": fondateur,
 		"le": ("la " if fem else "le ") + nom_r, "du": ("de la " if fem else "du ") + nom_r,
-		"au": ("à la " if fem else "au ") + nom_r})
+		"au": ("à la " if fem else "au ") + nom_r, "fete": rng.randi() % 12})
 	return id
 
 
@@ -144,7 +145,7 @@ func nouvelle_communaute(nom_c: String, peuple: int, pos: Vector2, religion: int
 		"regime": regime, "chef": -1, "legitimite": 0.6, "nourriture": 0.0,
 		"fertilite": rng.randf_range(0.9, 1.15), "fondation": fondation,
 		"relations": {}, "rancunes": {}, "guerres": {}, "fatigue": {}, "allies": {},
-		"conspirateurs": {}, "treve": {}, "recolte": 1.0, "reputation": 0.0, "bannit_voyageur": -1, "jours_famine": 0, "en_famine": false, "heros": [],
+		"conspirateurs": {}, "treve": {}, "victoires": {}, "tribut": {}, "recolte": 1.0, "reputation": 0.0, "bannit_voyageur": -1, "jours_famine": 0, "en_famine": false, "heros": [],
 		"commerce": {}, "religions": {}, "religion_maj": religion, "culture_dom": [0, 0, 0, 0, 0],
 	})
 	_sale = true
@@ -212,6 +213,17 @@ static func de_nom(n: String) -> String:
 	return ("d'" if "AEIOUYÉÈaeiouyéè".contains(n.substr(0, 1)) else "de ") + n
 
 
+static var _re_elision: RegEx
+
+
+static func elider(t: String) -> String:
+	## « de Uribar » → « d'Uribar », « que Anselo » → « qu'Anselo ».
+	if _re_elision == null:
+		_re_elision = RegEx.create_from_string("\\b(de|que|le|la) ([AEIOUYÉÈ])")
+	var r := _re_elision.sub(t, "$1' $2", true)
+	return r.replace("de' ", "d'").replace("que' ", "qu'").replace("le' ", "l'").replace("la' ", "l'")
+
+
 static func majuscule(s: String) -> String:
 	return s.substr(0, 1).to_upper() + s.substr(1)
 
@@ -224,7 +236,7 @@ func nom(pid: int) -> String:
 
 func noter(texte: String) -> void:
 	## Ajoute une ligne au carnet du Voyageur.
-	carnet.append({"jour": jour, "texte": texte})
+	carnet.append({"jour": jour, "texte": elider(texte)})
 	if carnet.size() > 400:
 		carnet.pop_front()
 
@@ -341,7 +353,7 @@ func souvenir(a: int, k: String, d := {}) -> void:
 
 
 func journal(imp: int, comm: int, texte: String, autres: Array = []) -> void:
-	var ev := {"jour": jour, "imp": imp, "comm": comm, "autres": autres, "texte": texte}
+	var ev := {"jour": jour, "imp": imp, "comm": comm, "autres": autres, "texte": elider(texte)}
 	evenements.append(ev)
 	if evenements.size() > 6000:
 		evenements = evenements.slice(1000)
@@ -568,6 +580,7 @@ func _rencontre(a: int, b: int) -> void:
 		p_avis[a] = lerpf(p_avis[a], p_avis[b], 0.03)
 	if p_comm[a] == p_comm[b]:
 		_union(a, b)
+		Societe.rixe(self, a, b)
 	p_humeur[a] = minf(1.0, p_humeur[a] + 0.02 * perso(a, SOC))
 
 
@@ -753,6 +766,7 @@ func _commercer(pid: int) -> void:
 	var m2 := membres(best)
 	var q: int = m2[rng.randi() % m2.size()]
 	_rencontre(pid, q)
+	Societe.union_lointaine(self, pid, q)
 
 
 func _voler(pid: int) -> void:
@@ -798,6 +812,7 @@ func _mensuel() -> void:
 		c["jours_famine"] = 0
 	_diplomatie()
 	_guerres()
+	Societe.mensuel(self)
 	_naissances_et_deces()
 	for c in communautes:
 		c["commerce"].clear()
@@ -1022,7 +1037,7 @@ func _coup(c: Dictionary) -> void:
 	if perso(meneur, AGR) > 0.65:
 		txt += ". %s est mis%s à mort." % [nom(ancien), e(ancien)]
 		journal(2, c["id"], txt)
-		mourir(ancien, "exécuté%s après le coup de %s" % [e(ancien), nom(meneur)])
+		mourir(ancien, "exécuté%s après le coup de %s" % [e(ancien), nom(meneur)], -1, meneur)
 	else:
 		journal(2, c["id"], txt + ".")
 		exiler(ancien, "a été renversé%s" % e(ancien), false, -1)
@@ -1123,7 +1138,7 @@ func _punir(c: Dictionary, x: int, cr: Dictionary, par: String) -> void:
 			changer_opinion(f, chef, -40.0)
 	journal(1, c["id"], txt)
 	if execute:
-		mourir(x, "exécuté%s pour %s" % [e(x), crime])
+		mourir(x, "exécuté%s pour %s" % [e(x), crime], -1, chef)
 	else:
 		exiler(x, "accusé%s de %s" % [e(x), crime], innocent, chef)
 
@@ -1182,7 +1197,7 @@ func fonder_religion(pid: int) -> int:
 		var cle: String = cles[rng.randi() % cles.size()]
 		var opts: Array = PRECEPTES[cle]
 		pr[cle] = opts[rng.randi() % opts.size()]
-	var nr := nouvelle_religion(parent["deite"], pr, ancienne, "Voie de %s" % nom(pid), pid)
+	var nr := nouvelle_religion(parent["deite"], pr, ancienne, "Voie " + de_nom(nom(pid)), pid)
 	p_religion[pid] = nr
 	souvenir(pid, "fondation", {"religion": nr})
 	var fideles := 1
@@ -1203,6 +1218,7 @@ func _famine(c: Dictionary) -> void:
 		if not c["en_famine"]:
 			journal(1, c["id"], "La famine frappe %s." % c["nom"])
 			c["en_famine"] = true
+			Societe.demander_aide(self, c)
 		# Certains partent chercher à manger ailleurs
 		var dest := -1
 		var bf := 15.0
@@ -1330,7 +1346,7 @@ func faire_la_paix(i: int, j: int) -> void:
 	a["treve"][j] = jour + 3 * JOURS_AN
 	b["treve"][i] = jour + 3 * JOURS_AN
 	fixer_relation(i, j, relation(i, j) + 25.0)
-	journal(2, i, "Paix : %s et %s, épuisés, enterrent les armes." % [a["nom"], b["nom"]], [j])
+	journal(2, i, "Paix : %s et %s, épuisés, enterrent les armes.%s" % [a["nom"], b["nom"], Societe.imposer_tribut(self, i, j)], [j])
 
 
 func _force(c: Dictionary) -> float:
@@ -1363,6 +1379,7 @@ func _guerres() -> void:
 			var perdant: Dictionary = b if gagnant == a else a
 			var mp := _tuer_combattants(perdant, gagnant, rng.randi_range(1, 3))
 			var mg := _tuer_combattants(gagnant, perdant, rng.randi_range(0, 1))
+			gagnant["victoires"][perdant["id"]] = int(gagnant["victoires"].get(perdant["id"], 0)) + 1
 			var butin: float = perdant["nourriture"] * 0.15
 			perdant["nourriture"] -= butin
 			gagnant["nourriture"] += butin
@@ -1396,7 +1413,7 @@ func _tuer_combattants(c: Dictionary, ennemi: Dictionary, n: int) -> int:
 	return morts
 
 
-func mourir(pid: int, cause: String, par_comm := -1) -> void:
+func mourir(pid: int, cause: String, par_comm := -1, par := -1) -> void:
 	if p_vivant[pid] == 0:
 		return
 	var c: Dictionary = communautes[p_comm[pid]]
@@ -1405,7 +1422,7 @@ func mourir(pid: int, cause: String, par_comm := -1) -> void:
 		if p_opinion[pid][q] > 60.0 and vivant(q) and not q in lies:
 			lies.append(q)
 	for q in lies:
-		souvenir(q, "deuil", {"qui": pid, "cause": cause, "par_comm": par_comm})
+		souvenir(q, "deuil", {"qui": pid, "cause": cause, "par_comm": par_comm, "par": par})
 		p_humeur[q] = maxf(0.0, p_humeur[q] - 0.3)
 	p_vivant[pid] = 0
 	p_mort[pid] = jour
@@ -1441,6 +1458,8 @@ func _naissances_et_deces() -> void:
 		if a < 17 or a > 42 or not vivant(conj) or p_femme[conj] == 1 or p_comm[conj] != p_comm[pid]:
 			continue
 		var p := 0.3 * (0.4 if communautes[p_comm[pid]]["en_famine"] else 1.0)
+		# Les petites communautés font plus d'enfants pour survivre.
+		p *= 1.0 + maxf(0.0, (50.0 - membres(p_comm[pid]).size()) / 50.0)
 		if rng.randf() < p / 12.0:
 			_naissance(pid, conj)
 
@@ -1484,6 +1503,18 @@ func _annuel() -> void:
 # ======================================================================
 # Lecture pour l'interface
 # ======================================================================
+
+func migrer() -> void:
+	## Complète une sauvegarde d'une version précédente.
+	var defauts := {"victoires": {}, "tribut": {}, "treve": {}, "reputation": 0.0, "bannit_voyageur": -1, "recolte": 1.0}
+	for c in communautes:
+		for k in defauts:
+			if not c.has(k):
+				c[k] = defauts[k].duplicate() if defauts[k] is Dictionary else defauts[k]
+	for r in religions:
+		if not r.has("fete"):
+			r["fete"] = int(r["id"]) * 5 % 12
+
 
 static func morts_txt(n: int) -> String:
 	return "aucun mort" if n == 0 else ("1 mort" if n == 1 else "%d morts" % n)
