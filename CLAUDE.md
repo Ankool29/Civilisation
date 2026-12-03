@@ -19,6 +19,11 @@ Le joueur n'a qu'un téléphone : il teste dans l'éditeur Godot Android. Écris
   `w.population(c)` pour savoir si un village est habité. Les habitants d'un village résumé restent
   dans les tableaux (« endormis »). `maj_niveaux()` est appelé chaque mois, au départ et à l'arrivée.
   `peupler()` crée des foyers (aussi utilisé à la génération).
+- Vue ASCII : `monde/terrain.gd` (monde 200×200, 1 case = 5 unités), `monde/village_carte.gd`
+  (plan régénéré à l'identique, `cible(w, pid)` = où est l'habitant selon `w.minute` et `p_action`),
+  `ui/vue_ascii.gd` (dessin, marche, `avancer_minutes()` fait tourner `w.pas()` toutes les 1440 min).
+  État du joueur : `w.j_dehors`, `w.j_pos`, `w.minute`. Le voyage rapide `Joueur.voyager()` n'est plus
+  utilisé par l'interface (on marche) mais reste pour les tests.
 - `societe.gd` : interactions sociales (fonctions statiques sur `w`, appelées depuis world.gd :
   `mensuel`, `union_lointaine`, `rixe`, `demander_aide`, `imposer_tribut`). Ne preload pas world.gd.
 - Textes : passer par `W.elider()` (« de Uribar » → « d'Uribar ») ; `journal()` et `noter()` le font.

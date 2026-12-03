@@ -43,6 +43,8 @@ static func en_route(w) -> bool:
 
 
 static func situation(w) -> String:
+	if w.j_dehors:
+		return "Sur les routes"
 	if en_route(w):
 		return "En route vers %s (%d j)" % [w.communautes[w.j_destination]["nom"], maxi(0, w.j_arrivee - w.jour)]
 	if w.jour < w.j_occupe:
@@ -96,6 +98,8 @@ static func peut_parler(w, pid: int) -> String:
 		return "%s n'est plus de ce monde." % w.nom(pid)
 	if en_route(w):
 		return "Tu es en route vers %s." % w.communautes[w.j_destination]["nom"]
+	if w.j_dehors:
+		return "Tu es sur les routes, loin de %s." % w.communautes[w.p_comm[pid]]["nom"]
 	if w.p_comm[pid] != w.j_comm:
 		return "%s vit à %s ; tu es à %s." % [w.nom(pid), w.communautes[w.p_comm[pid]]["nom"], w.communautes[w.j_comm]["nom"]]
 	if w.jour < w.j_occupe:

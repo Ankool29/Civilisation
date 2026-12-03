@@ -21,8 +21,8 @@ const CHEF := 1
 # ======================================================================
 
 static func maj_niveaux(w) -> void:
-	var centre: Vector2 = w.communautes[w.j_comm]["pos"]
-	var voulus := {w.j_comm: true}
+	var centre: Vector2 = w.j_pos if w.j_dehors else w.communautes[w.j_comm]["pos"]
+	var voulus := {} if w.j_dehors else {w.j_comm: true}
 	if w.j_destination >= 0:
 		voulus[w.j_destination] = true
 	var proches: Array = []

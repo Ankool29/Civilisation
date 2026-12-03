@@ -107,6 +107,9 @@ var j_depart := 0
 var j_arrivee := 0
 var j_occupe := 0         # occupé (travail) jusqu'à ce jour
 var j_bourse := 40.0
+var j_dehors := false     # sur les routes, hors de tout village (vue ASCII)
+var j_pos := Vector2(-1, -1)  # position sur la carte du monde quand il est dehors
+var minute := 480         # heure du jour (0 à 1439), avance pas à pas dans la vue ASCII
 var p_avis := PackedFloat32Array()  # avis de chaque habitant sur le Voyageur
 var carnet: Array = []    # {jour, texte} : ce que le Voyageur a appris
 

@@ -43,6 +43,24 @@ Tu incarnes un étranger qui va de village en village (point jaune « toi » sur
 - **Sauvegarde automatique** chaque mois de jeu et quand l'appli passe en arrière-plan.
   « Nouveau » (deux appuis) recrée un monde.
 
+## Le monde en ASCII (façon roguelike)
+
+- **Carte du monde** (200 × 200 cases) générée depuis la graine : plaines, prairies, forêts ♣,
+  collines ∩, montagnes ▲, lacs et rivières ≈, routes · et ponts ═ entre les villages ⌂.
+- **Carte de chaque village** : place pavée et puits, temple (autel au symbole du culte),
+  grande maison du chef (Ψ), maisons des foyers, champs qui changent avec les saisons, lisière boisée,
+  quatre chemins de sortie.
+- **Les habitants sont là, et bougent** : ☺ adultes, ☻ enfants, ♚ le chef, ☥ les prêtres, colorés
+  selon leur culte. Ils vont aux champs, au temple, sur la place, complotent derrière les maisons,
+  dorment chez eux la nuit (z), se rassemblent pendant les fêtes.
+- **Toucher une case** : le Voyageur (@) y va. **Toucher un habitant** : il va le voir et la
+  conversation s'ouvre. Sortir par un bord du village mène à la carte du monde ; marcher sur un ⌂ y entre.
+- **Le temps** : 5 minutes par pas au village, plusieurs heures par case dans le monde ; nuit sombre
+  avec la lanterne du Voyageur ; ⏳ pour patienter une heure ; vitesses Pause / x1 / x4 / x12.
+- Glisser pour regarder autour, pincer (ou + / −) pour zoomer, ◎ pour recentrer.
+- La carte schématique est maintenant dans l'onglet **Carte**.
+- Police : DejaVu Sans Mono (licence libre, voir `polices/LICENSE`).
+
 ## Étape 3 : des milliers d'habitants
 
 - Une trentaine de villages répartis entre 4 peuples (chacun dans sa région), environ 2 500 à
@@ -98,7 +116,11 @@ Les bébés gazouillent, les enfants jouent, les ados rêvent de partir.
 - `scripts/sim/societe.gd` : mariages lointains, fêtes, missionnaires, entraide, tributs, vendettas
 - `scripts/sim/joueur.gd` : le Voyageur (intentions, voyage, réputation)
 - `scripts/sim/sauvegarde.gd` : sauvegarde compressée dans `user://monde.sav`
-- `scripts/ui/` : interface (carte, onglets)
+- `scripts/monde/terrain.gd` : carte du monde en cases (relief, rivières, routes, pathfinding)
+- `scripts/monde/village_carte.gd` : plan d'un village, foyers, où est chacun selon l'heure
+- `scripts/ui/vue_ascii.gd` : la vue roguelike (dessin, marche, temps, gestes)
+- `scripts/ui/` : interface (onglets, carte schématique)
+- `tests/test_terrain.gd`, `tests/test_village.gd` : cartes affichées en texte
 - `tests/test_niveaux.gd` : voyage au loin et retour (passages résumé ↔ détail)
 - `tests/test_dialogues.gd` : échantillon de répliques
 - `tests/run_sim.gd` : simulation sans écran (`godot --headless --path . -s tests/run_sim.gd -- 42 10`)

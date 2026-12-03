@@ -91,6 +91,7 @@ static func _fete(w, c: Dictionary, mois: int) -> void:
 			fideles.append(pid)
 		elif w.age(pid) >= 14:
 			autres.append(pid)
+	c["fete_jusqua"] = w.jour + 3  # les habitants se rassemblent (vue ASCII)
 	for pid in fideles:
 		w.p_humeur[pid] = minf(1.0, w.p_humeur[pid] + 0.2)
 	# On danse et on boit ensemble : liens resserrés

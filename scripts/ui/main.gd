@@ -1,6 +1,6 @@
 extends Control
 ## Interface : le monde vit, et le Voyageur (toi) y circule.
-## Haut : date, vitesse, situation du Voyageur. Milieu : carte.
+## Haut : date, vitesse, situation du Voyageur. Milieu : le monde en ASCII.
 ## Bas : onglets Chronique / Communauté / Habitant / Carnet.
 ## Les noms soulignés sont cliquables.
 
@@ -10,13 +10,15 @@ const Dialogue := preload("res://scripts/sim/dialogue.gd")
 const Joueur := preload("res://scripts/sim/joueur.gd")
 const Sauvegarde := preload("res://scripts/sim/sauvegarde.gd")
 const MapView := preload("res://scripts/ui/map_view.gd")
+const VueAscii := preload("res://scripts/ui/vue_ascii.gd")
 
-const VITESSES := [0.0, 1.0, 4.0, 12.0]
+const VITESSES := [0.0, 20.0, 180.0, 8640.0]  # minutes de jeu par seconde
 const VITESSES_NOMS := ["Pause", "x1", "x4", "x12"]
 const ONGLET_CHRONIQUE := 0
 const ONGLET_COMM := 1
 const ONGLET_PNJ := 2
 const ONGLET_CARNET := 3
+const ONGLET_CARTE := 4
 
 var w
 var vitesse := 1
@@ -38,6 +40,7 @@ var lbl_joueur: Label
 var chk_divin: CheckButton
 var btn_nouveau: Button
 var carte
+var vue
 var onglets: TabContainer
 var chronique: RichTextLabel
 var chk_important: CheckButton
@@ -77,6 +80,7 @@ func _notification(what: int) -> void:
 func _nouveau_monde(graine: int) -> void:
 	var nw = World.new()
 	Histoire.generer(nw, graine)
+	nw.pas()  # une première journée, pour que chacun ait une occupation
 	nw.noter("Tu arrives à %s, voyageur sans attaches. Écoute, observe… ou fais bouger les choses." % nw.communautes[nw.j_comm]["nom"])
 	_installer_monde(nw)
 	Sauvegarde.sauver(w)
@@ -86,6 +90,7 @@ func _installer_monde(nw) -> void:
 	w = nw
 	w.evenement.connect(_sur_evenement)
 	carte.w = w
+	vue.installer(w)
 	carte.recentrer()
 	_comm_sel = w.j_comm
 	_pnj_sel = -1
@@ -114,7 +119,7 @@ func _installer_monde(nw) -> void:
 func _sur_evenement(ev: Dictionary) -> void:
 	_chronique_sale = true
 	if ev["imp"] >= 2:
-		carte.bandeau(ev["texte"])
+		vue.message(ev["texte"])
 
 
 # ======================================================================
@@ -172,12 +177,23 @@ func _construire_ui() -> void:
 	ligne2.add_child(btn_nouveau)
 
 	# Carte
+	vue = VueAscii.new()
+	vue.custom_minimum_size = Vector2(0, 420)
+	vue.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vue.size_flags_stretch_ratio = 1.25
+	vue.parler.connect(func(pid):
+		_afficher_pnj(pid)
+		onglets.current_tab = ONGLET_PNJ)
+	vue.entree_village.connect(func(id):
+		_afficher_comm(id)
+		_chronique_sale = true
+		_maj_joueur())
+	vue.sortie_village.connect(func(_id): _maj_joueur())
+	racine.add_child(vue)
 	carte = MapView.new()
-	carte.custom_minimum_size = Vector2(0, 440)
 	carte.communaute_choisie.connect(func(id):
 		_afficher_comm(id)
 		onglets.current_tab = ONGLET_COMM)
-	racine.add_child(carte)
 
 	# Onglets
 	onglets = TabContainer.new()
@@ -223,6 +239,10 @@ func _construire_ui() -> void:
 	# --- Carnet
 	var v4 := _page("Carnet")
 	carnet_txt = _texte(v4)
+
+	# --- Carte schématique
+	carte.name = "Carte"
+	onglets.add_child(carte)
 
 	# Fenêtre de choix (cible d'une rumeur, accusation)
 	choix_fond = ColorRect.new()
@@ -340,23 +360,20 @@ func _process(delta: float) -> void:
 	var v: float = VITESSES[vitesse]
 	if choix_fond.visible:
 		v = 0.0
-	if v > 0.0:
+	vue.actif = not choix_fond.visible
+	if v > 0.0 and vue.chemin.is_empty():
+		# Le temps s'écoule tout seul (la marche le fait aussi avancer).
+		# Au plus quelques jours par image pour garder le téléphone fluide.
 		_acc += delta * v
 		var t0 := Time.get_ticks_usec()
-		var n := 0
-		while _acc >= 1.0 and n < 8:
-			var etait_en_route: bool = w.j_destination >= 0
-			w.pas()
-			_acc -= 1.0
-			n += 1
-			if etait_en_route and w.j_destination < 0:
-				_arrivee()
-			if Time.get_ticks_usec() - t0 > 14000:
-				break
-		_acc = minf(_acc, 2.0)
+		while _acc >= 30.0 and Time.get_ticks_usec() - t0 < 14000:
+			var m := minf(_acc, 720.0)
+			vue.avancer_minutes(m)
+			_acc -= m
+		_acc = minf(_acc, 1440.0)
+	lbl_date.text = "%s · %s" % [w.date_longue(w.jour), vue.heure_texte()]
 	if w.jour != _dernier_jour:
 		_dernier_jour = w.jour
-		lbl_date.text = w.date_longue(w.jour)
 		_maj_joueur()
 		carte.queue_redraw()
 		if w.jour - _jour_sauvegarde >= 30:
@@ -383,7 +400,7 @@ func _maj_joueur() -> void:
 
 
 func _arrivee() -> void:
-	carte.bandeau("Tu arrives à %s." % w.communautes[w.j_comm]["nom"])
+	vue.message("Tu arrives à %s." % w.communautes[w.j_comm]["nom"])
 	carte.recentrer()
 	_chronique_sale = true
 	_choisir_vitesse(0)
@@ -583,22 +600,27 @@ func _afficher_comm(id: int, reconstruire_liste := true) -> void:
 
 func _actions_comm(id: int) -> void:
 	_vider(comm_actions)
-	if id == w.j_comm and w.j_destination < 0:
+	if id == w.j_comm and not w.j_dehors:
 		_bouton("Travailler ici 5 jours", func():
 			var r: String = Joueur.travailler(w)
 			if r != "":
-				carte.bandeau(r)
+				vue.message(r)
 			else:
-				_choisir_vitesse(2)
+				vue.message("Cinq jours de travail aux champs…")
+				vue.avancer_minutes(5 * 1440)
 			_maj_joueur(), comm_actions)
 	else:
-		var raison: String = Joueur.peut_voyager(w, id)
-		var b := _bouton(("Voyager ici (%d jours)" % Joueur.jours_de_voyage(w, id)) if raison == "" else raison, func():
-			Joueur.voyager(w, id)
-			_choisir_vitesse(2)
-			_maj_joueur()
-			_afficher_comm(id), comm_actions)
-		b.disabled = raison != ""
+		_bouton_y_aller(id, comm_actions)
+
+
+func _bouton_y_aller(id: int, parent: Control) -> void:
+	var raison: String = Joueur.peut_voyager(w, id)
+	if raison == "Tu es déjà ici." and w.j_dehors:
+		raison = ""
+	var b := _bouton(("Y aller à pied (environ %d jours)" % Joueur.jours_de_voyage(w, id)) if raison == "" else raison, func():
+		vue.aller_vers_village(id)
+		_maj_joueur(), parent)
+	b.disabled = raison != ""
 
 
 func _remplir_liste(m: Array) -> void:
@@ -659,14 +681,7 @@ func _construire_intentions(pid: int) -> void:
 		l.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7))
 		pnj_intentions.add_child(l)
 		if w.vivant(pid) and w.p_comm[pid] != w.j_comm and w.j_destination < 0:
-			var dest: int = w.p_comm[pid]
-			var r2: String = Joueur.peut_voyager(w, dest)
-			var b := _bouton("Aller à %s (%d j)" % [w.communautes[dest]["nom"], Joueur.jours_de_voyage(w, dest)], func():
-				Joueur.voyager(w, dest)
-				_choisir_vitesse(2)
-				_maj_joueur()
-				_construire_intentions(pid), pnj_intentions)
-			b.disabled = r2 != ""
+			_bouton_y_aller(w.p_comm[pid], pnj_intentions)
 		return
 	for it in Joueur.intentions(w, pid):
 		var id: String = it["id"]
@@ -678,6 +693,11 @@ func _construire_intentions(pid: int) -> void:
 
 func _intention(pid: int, id: String, cible := -1, crime := "") -> void:
 	var r: Dictionary = Joueur.agir(w, pid, id, _rng, cible, crime)
+	if w.j_destination >= 0:
+		# Chassé du village : on part à pied vers le voisin désigné.
+		var dest: int = w.j_destination
+		w.j_destination = -1
+		vue.aller_vers_village(dest)
 	if r["joueur"] != "":
 		_conversation.append("[color=#ffe066]Toi :[/color] %s" % r["joueur"])
 	if r["pnj"] != "":
