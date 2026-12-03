@@ -16,11 +16,13 @@ const MOIS_NOMS := ["du dégel", "des semailles", "des fleurs", "du soleil", "de
 static func mensuel(w) -> void:
 	var mois: int = posmod(w.jour, w.JOURS_AN) / w.JOURS_MOIS
 	for c in w.communautes:
-		if w.membres(c["id"]).is_empty():
+		if w.population(c["id"]) == 0:
+			continue
+		_tribut(w, c)
+		if not c["detail"] or w.membres(c["id"]).is_empty():
 			continue
 		_fete(w, c, mois)
 		_missionnaire(w, c)
-		_tribut(w, c)
 	_vendettas(w)
 
 
@@ -214,13 +216,13 @@ static func _missionnaire(w, c: Dictionary) -> void:
 # ======================================================================
 
 static func demander_aide(w, c: Dictionary) -> void:
-	var n: int = w.membres(c["id"]).size()
+	var n: int = w.population(c["id"])
 	for o in w.communautes:
 		var j: int = o["id"]
 		if j == c["id"] or c["guerres"].has(j):
 			continue
 		var r: float = w.relation(c["id"], j)
-		var no: int = w.membres(j).size()
+		var no: int = w.population(j)
 		if no == 0 or r < 25.0:
 			continue
 		var par_tete: float = o["nourriture"] / no
@@ -269,7 +271,7 @@ static func _tribut(w, c: Dictionary) -> void:
 	var tr: Dictionary = c.get("tribut", {})
 	for j in tr.keys():
 		var g: Dictionary = w.communautes[j]
-		if w.jour >= int(tr[j]) or w.membres(j).is_empty():
+		if w.jour >= int(tr[j]) or w.population(j) == 0:
 			tr.erase(j)
 			w.journal(1, c["id"], "%s a fini de payer son tribut à %s." % [c["nom"], g["nom"]], [j])
 			continue

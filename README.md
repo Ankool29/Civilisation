@@ -43,6 +43,21 @@ Tu incarnes un étranger qui va de village en village (point jaune « toi » sur
 - **Sauvegarde automatique** chaque mois de jeu et quand l'appli passe en arrière-plan.
   « Nouveau » (deux appuis) recrée un monde.
 
+## Étape 3 : des milliers d'habitants
+
+- Une trentaine de villages répartis entre 4 peuples (chacun dans sa région), environ 2 500 à
+  3 000 habitants au total.
+- **Niveaux de détail** : seuls les villages autour de toi (zone claire sur la carte, 5 au plus)
+  sont simulés habitant par habitant. Les autres vivent **en résumé** : population, cultes,
+  idéaux politiques, réserves, chef, légitimité, famines, révolutions, schismes, persécutions
+  et réfugiés, missionnaires des voisins, guerres et tributs.
+- Quand tu t'approches, un village résumé **prend vie** : ses habitants naissent, cohérents avec
+  ses chiffres (cultes, idéaux, chef connu de loin). Quand tu t'éloignes, il est résumé et ses
+  habitants sont **mis en sommeil** : tu les retrouveras (sauf ceux morts ou partis entre-temps).
+- Les villages lointains se connaissent peu : pas de guerre ni d'alliance au-delà d'une certaine distance.
+- **Carte** déplaçable (un doigt) et zoomable (deux doigts ou + / −), ◎ pour te recentrer.
+- **Chronique** filtrée par défaut sur « Autour de moi ».
+
 ## Vie sociale entre villages et habitants
 
 - **Mariages entre villages** lors du commerce et des fêtes : l'un des époux déménage,
@@ -79,10 +94,12 @@ Les bébés gazouillent, les enfants jouent, les ados rêvent de partir.
 - `scripts/sim/history_gen.gd` : génération du monde et de son histoire
 - `scripts/sim/dialogue.gd` : répliques par modèles de phrases + `contexte()` pour une future IA
 - `scripts/sim/names.gd` : noms par peuple
+- `scripts/sim/agregat.gd` : niveaux de détail (villages résumés, passage résumé ↔ détail, création d'habitants)
 - `scripts/sim/societe.gd` : mariages lointains, fêtes, missionnaires, entraide, tributs, vendettas
 - `scripts/sim/joueur.gd` : le Voyageur (intentions, voyage, réputation)
 - `scripts/sim/sauvegarde.gd` : sauvegarde compressée dans `user://monde.sav`
 - `scripts/ui/` : interface (carte, onglets)
+- `tests/test_niveaux.gd` : voyage au loin et retour (passages résumé ↔ détail)
 - `tests/test_dialogues.gd` : échantillon de répliques
 - `tests/run_sim.gd` : simulation sans écran (`godot --headless --path . -s tests/run_sim.gd -- 42 10`)
 
@@ -90,6 +107,6 @@ Les bébés gazouillent, les enfants jouent, les ados rêvent de partir.
 
 1. ✅ Simulation et modèles de phrases, hors ligne
 2. ✅ Le Voyageur : intentions de dialogue, réputation, carnet, sauvegarde
-3. Milliers d'habitants : régions lointaines simplifiées
+3. ✅ Milliers d'habitants : régions lointaines simplifiées
 4. IA de dialogue facultative avec la clé API du joueur
 5. Plus tard, peut-être : petit modèle d'IA sur le téléphone

@@ -39,6 +39,15 @@ func _process(_d: float) -> bool:
 		main.onglets.current_tab = 3
 	if f == 240:
 		_capture("/tmp/cap_carnet.png")
+		for c in main.w.communautes:
+			if not c["detail"]:
+				main._afficher_comm(c["id"])
+				break
+		main.onglets.current_tab = 1
+		main.carte.zoom = 1.0
+		main.carte.queue_redraw()
+	if f == 255:
+		_capture("/tmp/cap_lointain.png")
 		return true
 	return false
 

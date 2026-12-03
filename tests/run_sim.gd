@@ -15,8 +15,7 @@ func _init() -> void:
 	Hist.generer(w, graine)
 	print("Génération : %d ms, %d habitants" % [Time.get_ticks_msec() - t0, w.vivants().size()])
 	print("--- HISTOIRE ---")
-	for ev in w.histoire:
-		print(w.date_texte(ev["jour"]), " | ", ev["texte"])
+	print("Événements d'histoire : ", w.histoire.size())
 	print("--- RELIGIONS ---")
 	for r in w.religions:
 		print(r["nom"], " : ", w.description_preceptes(r["id"]))
@@ -35,9 +34,9 @@ func _init() -> void:
 		compte[ev["imp"]] = int(compte.get(ev["imp"], 0)) + 1
 	print("Événements par importance : ", compte)
 	for c in w.communautes:
-		print("%s : %d hab., %s, chef %s, légitimité %.2f, nourriture %.0f, cultes %s, relations %s" % [
-			c["nom"], w.membres(c["id"]).size(), w.REGIMES[c["regime"]], w.nom(c["chef"]), c["legitimite"],
-			c["nourriture"], c["religions"], c["relations"]])
+		print("%s%s : %d hab., %s, chef %s, légitimité %.2f, nourriture %.0f, cultes %s" % [
+			"* " if c["detail"] else "  ", c["nom"], w.population(c["id"]), w.REGIMES[c["regime"]],
+			w.nom(c["chef"]) if c["detail"] else c["chef_nom"], c["legitimite"], c["nourriture"], c["religions"]])
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	print("--- DIALOGUES ---")

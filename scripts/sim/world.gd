@@ -10,6 +10,7 @@ signal evenement(ev: Dictionary)
 
 const Names := preload("res://scripts/sim/names.gd")
 const Societe := preload("res://scripts/sim/societe.gd")
+const Agregat := preload("res://scripts/sim/agregat.gd")
 
 # --- Temps -------------------------------------------------------------
 const JOURS_MOIS := 30
@@ -124,7 +125,7 @@ func nouvelle_religion(deite: String, preceptes: Dictionary, parent: int, nom_r 
 		nom_r = "Culte " + de_article(deite)
 	var fem := nom_r.begins_with("Voie")
 	religions.append({"id": id, "nom": nom_r, "deite": deite, "preceptes": preceptes, "parent": parent,
-		"fondation": jour, "couleur": COULEURS[id % COULEURS.size()], "fondateur": fondateur,
+		"fondation": jour, "couleur": COULEURS[id] if id < COULEURS.size() else Color.from_hsv(fmod(id * 0.618034, 1.0), 0.6, 0.95), "fondateur": fondateur,
 		"le": ("la " if fem else "le ") + nom_r, "du": ("de la " if fem else "du ") + nom_r,
 		"au": ("à la " if fem else "au ") + nom_r, "fete": rng.randi() % 12})
 	return id
@@ -145,7 +146,8 @@ func nouvelle_communaute(nom_c: String, peuple: int, pos: Vector2, religion: int
 		"regime": regime, "chef": -1, "legitimite": 0.6, "nourriture": 0.0,
 		"fertilite": rng.randf_range(0.9, 1.15), "fondation": fondation,
 		"relations": {}, "rancunes": {}, "guerres": {}, "fatigue": {}, "allies": {},
-		"conspirateurs": {}, "treve": {}, "victoires": {}, "tribut": {}, "recolte": 1.0, "reputation": 0.0, "bannit_voyageur": -1, "jours_famine": 0, "en_famine": false, "heros": [],
+		"conspirateurs": {}, "treve": {}, "victoires": {}, "tribut": {}, "detail": true, "pop": 0, "ideaux": [],
+		"chef_nom": "", "chef_perso": {}, "recolte": 1.0, "reputation": 0.0, "bannit_voyageur": -1, "jours_famine": 0, "en_famine": false, "heros": [],
 		"commerce": {}, "religions": {}, "religion_maj": religion, "culture_dom": [0, 0, 0, 0, 0],
 	})
 	_sale = true
@@ -288,10 +290,20 @@ func _reconstruire() -> void:
 	for c in communautes.size():
 		_membres.append([])
 	for i in nb:
-		if p_vivant[i] == 1:
+		if p_vivant[i] == 1 and communautes[p_comm[i]]["detail"]:
 			_vivants.append(i)
 			_membres[p_comm[i]].append(i)
+	for c in communautes:
+		if c["detail"]:
+			c["pop"] = _membres[c["id"]].size()
 	_sale = false
+
+
+func population(c: int) -> int:
+	## Nombre d'habitants, que le village soit détaillé ou résumé.
+	if _sale:
+		_reconstruire()
+	return int(communautes[c]["pop"])
 
 
 func similarite(a: int, b: int) -> float:
@@ -408,6 +420,7 @@ func pas() -> void:
 		j_comm = j_destination
 		j_destination = -1
 		noter("Arrivée à %s." % communautes[j_comm]["nom"])
+		Agregat.maj_niveaux(self)
 	if jour % 90 == 0:
 		_recoltes(mini(3, (posmod(jour, JOURS_AN)) / 90))
 	if jour % JOURS_MOIS == 0:
@@ -419,8 +432,9 @@ func pas() -> void:
 func rafraichir() -> void:
 	## Recalcule les données agrégées des communautés (fait chaque mois).
 	for c in communautes:
-		_parts_religion(c)
-		_assurer_pretres(c, false)
+		if c["detail"]:
+			_parts_religion(c)
+			_assurer_pretres(c, false)
 
 
 func _recoltes(saison: int) -> void:
@@ -429,7 +443,7 @@ func _recoltes(saison: int) -> void:
 		c["recolte"] = 1.0
 		if saison != 3 and rng.randf() < 0.08:
 			c["recolte"] = rng.randf_range(0.25, 0.5)
-			journal(1, c["id"], "%s : la saison s'annonce mauvaise à %s, les récoltes pourrissent sur pied." % [
+			journal(1 if c["detail"] else 0, c["id"], "%s : la saison s'annonce mauvaise à %s, les récoltes pourrissent sur pied." % [
 				majuscule(SAISONS[saison]), c["nom"]])
 
 
@@ -751,7 +765,7 @@ func _commercer(pid: int) -> void:
 	var bw := 0.0
 	for c in communautes:
 		var j: int = c["id"]
-		if j == c0 or communautes[c0]["guerres"].has(j) or membres(j).is_empty():
+		if j == c0 or communautes[c0]["guerres"].has(j) or population(j) == 0:
 			continue
 		var dist: float = (c["pos"] as Vector2).distance_to(communautes[c0]["pos"])
 		var w := (relation(c0, j) + 110.0) / maxf(dist, 50.0) * rng.randf()
@@ -764,6 +778,8 @@ func _commercer(pid: int) -> void:
 	com0[best] = int(com0.get(best, 0)) + 1
 	p_richesse[pid] += 0.6
 	var m2 := membres(best)
+	if m2.is_empty():
+		return  # village lointain (résumé) : simple échange de marchandises
 	var q: int = m2[rng.randi() % m2.size()]
 	_rencontre(pid, q)
 	Societe.union_lointaine(self, pid, q)
@@ -798,7 +814,11 @@ func _voler(pid: int) -> void:
 # ======================================================================
 
 func _mensuel() -> void:
+	var mois: int = posmod(jour, JOURS_AN) / JOURS_MOIS
 	for c in communautes:
+		if not c["detail"]:
+			Agregat.mensuel(self, c, mois)
+			continue
 		if membres(c["id"]).is_empty():
 			continue
 		_parts_religion(c)
@@ -817,6 +837,7 @@ func _mensuel() -> void:
 	for c in communautes:
 		c["commerce"].clear()
 		c["reputation"] = float(c["reputation"]) * 0.97
+	Agregat.maj_niveaux(self)
 
 
 func _parts_religion(c: Dictionary) -> void:
@@ -1095,7 +1116,7 @@ func _justice(c: Dictionary) -> void:
 				var cle := "%d|%s" % [cr["sur"], cr["k"]]
 				compte[cle] = int(compte.get(cle, 0)) + 1
 	for cle in compte:
-		if compte[cle] > 0.4 * m.size() and m.size() >= 6:
+		if compte[cle] > 0.5 * m.size() and m.size() >= 6:
 			var morceaux: PackedStringArray = cle.split("|")
 			var x := int(morceaux[0])
 			if vivant(x) and p_comm[x] == c["id"] and x != chef and jour - p_puni[x] >= 2 * JOURS_AN:
@@ -1149,7 +1170,7 @@ func exiler(x: int, raison: String, innocent: bool, par: int) -> void:
 	var br := -INF
 	for c in communautes:
 		var j: int = c["id"]
-		if j == c0 or membres(j).is_empty():
+		if j == c0 or population(j) == 0:
 			continue
 		var r := relation(c0, j) + rng.randf() * 20.0
 		if r > br:
@@ -1172,6 +1193,8 @@ func _demenager(x: int, dest: int) -> void:
 		p_role[x] = Role.VILLAGEOIS
 	c["conspirateurs"].erase(x)
 	p_comm[x] = dest
+	if not communautes[dest]["detail"]:
+		Agregat.ajouter(self, communautes[dest], 1, p_religion[x])  # il s'endort là-bas
 	_sale = true
 
 
@@ -1226,7 +1249,7 @@ func _famine(c: Dictionary) -> void:
 			var j: int = o["id"]
 			if j == c["id"] or c["guerres"].has(j) or relation(c["id"], j) < -20.0:
 				continue
-			var n := membres(j).size()
+			var n := population(j)
 			if n == 0:
 				continue
 			var parpers: float = o["nourriture"] / n
@@ -1280,6 +1303,8 @@ func _relation_cible(a: Dictionary, b: Dictionary) -> float:
 func _bellicisme(c: Dictionary) -> float:
 	var chef: int = c["chef"]
 	var agr := perso(chef, AGR) if vivant(chef) else 0.3
+	if not c["detail"]:
+		agr = float(c["chef_perso"].get("agr", 0.3))
 	return agr * VIOLENCE[religions[c["religion_maj"]]["preceptes"]["violence"]]
 
 
@@ -1293,14 +1318,19 @@ func _diplomatie() -> void:
 		for j in range(i + 1, n):
 			var a: Dictionary = communautes[i]
 			var b: Dictionary = communautes[j]
-			if membres(i).is_empty() or membres(j).is_empty():
+			if population(i) == 0 or population(j) == 0:
 				continue
-			var r := clampf(lerpf(relation(i, j), _relation_cible(a, b), 0.12) + rng.randf_range(-3.0, 3.0), -100.0, 100.0)
+			# Les villages éloignés se connaissent peu : relations plus tièdes, pas de guerre ni d'alliance.
+			var dist: float = (a["pos"] as Vector2).distance_to(b["pos"])
+			var proximite := clampf(1.3 - dist / 450.0, 0.15, 1.0)
+			var r := clampf(lerpf(relation(i, j), _relation_cible(a, b) * proximite, 0.12) + rng.randf_range(-3.0, 3.0), -100.0, 100.0)
 			fixer_relation(i, j, r)
 			if a["guerres"].has(j):
 				var f: int = a["fatigue"].get(j, 0)
 				if f >= 3 and rng.randf() < 0.06 * f:
 					faire_la_paix(i, j)
+				continue
+			if dist > 420.0:
 				continue
 			if r < -40.0 and jour >= int(a["treve"].get(j, -1)):
 				var ag: Dictionary = a if _bellicisme(a) >= _bellicisme(b) else b
@@ -1350,6 +1380,8 @@ func faire_la_paix(i: int, j: int) -> void:
 
 
 func _force(c: Dictionary) -> float:
+	if not c["detail"]:
+		return maxf(float(c["pop"]) * 0.45 * (0.7 + float(c["chef_perso"].get("agr", 0.3)) * 0.3), 0.1)
 	var f := 0.0
 	for pid in membres(c["id"]):
 		var a := age(pid)
@@ -1366,7 +1398,7 @@ func _guerres() -> void:
 			var b: Dictionary = communautes[j]
 			if not a["guerres"].has(j):
 				continue
-			if membres(i).is_empty() or membres(j).is_empty():
+			if population(i) == 0 or population(j) == 0:
 				faire_la_paix(i, j)
 				continue
 			a["fatigue"][j] = int(a["fatigue"].get(j, 0)) + 1
@@ -1392,6 +1424,8 @@ func _guerres() -> void:
 
 
 func _tuer_combattants(c: Dictionary, ennemi: Dictionary, n: int) -> int:
+	if not c["detail"]:
+		return Agregat.retirer(self, c, n)
 	var cand: Array = []
 	for pid in membres(c["id"]):
 		var a := age(pid)
@@ -1497,7 +1531,13 @@ func _annuel() -> void:
 		for i in range(cs.size() - 1, -1, -1):
 			if jour - int(cs[i]["jour"]) > 3 * JOURS_AN or not vivant(cs[i]["sur"]):
 				cs.remove_at(i)
-	journal(1, -1, "Nouvel an %d : %d habitants dans %d communautés." % [jour / JOURS_AN + 1, vivants().size(), communautes.size()])
+	var total := 0
+	var habitees := 0
+	for c in communautes:
+		total += population(c["id"])
+		if population(c["id"]) > 0:
+			habitees += 1
+	journal(1, -1, "Nouvel an %d : %d habitants dans %d communautés." % [jour / JOURS_AN + 1, total, habitees])
 
 
 # ======================================================================
@@ -1506,7 +1546,8 @@ func _annuel() -> void:
 
 func migrer() -> void:
 	## Complète une sauvegarde d'une version précédente.
-	var defauts := {"victoires": {}, "tribut": {}, "treve": {}, "reputation": 0.0, "bannit_voyageur": -1, "recolte": 1.0}
+	var defauts := {"victoires": {}, "tribut": {}, "treve": {}, "reputation": 0.0, "bannit_voyageur": -1, "recolte": 1.0,
+		"detail": true, "pop": 0, "ideaux": [], "chef_nom": "", "chef_perso": {}}
 	for c in communautes:
 		for k in defauts:
 			if not c.has(k):

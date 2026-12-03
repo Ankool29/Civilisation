@@ -277,7 +277,7 @@ static func _sujets(w, pid: int, rng: RandomNumberGenerator) -> Array:
 	# Village voisin le plus apprécié
 	var meilleur := -1
 	for o in w.communautes:
-		if o["id"] != c["id"] and not w.membres(o["id"]).is_empty() and (meilleur < 0 or w.relation(c["id"], o["id"]) > w.relation(c["id"], meilleur)):
+		if o["id"] != c["id"] and w.population(o["id"]) > 0 and (meilleur < 0 or w.relation(c["id"], o["id"]) > w.relation(c["id"], meilleur)):
 			meilleur = o["id"]
 	if meilleur >= 0 and w.relation(c["id"], meilleur) > 30:
 		s.append([0.4, "Les gens de %s sont de braves gens. Leur fête vaut le détour." % w.communautes[meilleur]["nom"]])
@@ -389,6 +389,11 @@ static func _sujets(w, pid: int, rng: RandomNumberGenerator) -> Array:
 
 static func _nouvelle(texte: String) -> String:
 	## Retire l'étiquette de la chronique (« Guerre : … ») pour en faire une nouvelle racontée.
+	# Ce que seul un dieu sait (innocence, origine d'une rumeur) ne se raconte pas.
+	for coupe in [" Innocent", " C'est le Voyageur qui"]:
+		var k := texte.find(coupe)
+		if k > 0:
+			texte = texte.substr(0, k)
 	var i := texte.find(" : ")
 	if i > 0 and i < 32:
 		texte = texte.substr(i + 3)

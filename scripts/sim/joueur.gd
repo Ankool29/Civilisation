@@ -75,6 +75,7 @@ static func voyager(w, dest: int) -> void:
 	w.j_arrivee = w.jour + jours_de_voyage(w, dest)
 	w.j_occupe = 0
 	w.noter("Départ de %s vers %s." % [w.communautes[w.j_comm]["nom"], w.communautes[dest]["nom"]])
+	w.Agregat.maj_niveaux(w)
 
 
 static func travailler(w) -> String:
@@ -454,7 +455,7 @@ static func _menacer(w, pid: int, r: Dictionary, rng: RandomNumberGenerator) -> 
 		var dest := -1
 		var bd := INF
 		for o in w.communautes:
-			if o["id"] == c["id"] or w.jour < int(o["bannit_voyageur"]) or w.membres(o["id"]).is_empty():
+			if o["id"] == c["id"] or w.jour < int(o["bannit_voyageur"]) or w.population(o["id"]) == 0:
 				continue
 			var d: float = (o["pos"] as Vector2).distance_to(c["pos"])
 			if d < bd:

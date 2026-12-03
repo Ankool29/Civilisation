@@ -13,6 +13,12 @@ Le joueur n'a qu'un téléphone : il teste dans l'éditeur Godot Android. Écris
   agissent sur ce qu'ils croient. Les souvenirs (`p_souvenirs`) alimentent les dialogues.
 - `history_gen.gd` : génère le monde et 150 ans d'histoire au niveau des communautés.
 - `dialogue.gd` : modèles de phrases ; `contexte()` prépare les données pour une future IA.
+- `agregat.gd` : niveaux de détail. `c["detail"]` vrai = habitants simulés ; sinon résumé
+  (`pop`, `religions` en effectifs, `ideaux` en fractions, `chef_nom`, `chef_perso`).
+  `membres()`/`vivants()` ne renvoient QUE les habitants des villages détaillés ; utiliser
+  `w.population(c)` pour savoir si un village est habité. Les habitants d'un village résumé restent
+  dans les tableaux (« endormis »). `maj_niveaux()` est appelé chaque mois, au départ et à l'arrivée.
+  `peupler()` crée des foyers (aussi utilisé à la génération).
 - `societe.gd` : interactions sociales (fonctions statiques sur `w`, appelées depuis world.gd :
   `mensuel`, `union_lointaine`, `rixe`, `demander_aide`, `imposer_tribut`). Ne preload pas world.gd.
 - Textes : passer par `W.elider()` (« de Uribar » → « d'Uribar ») ; `journal()` et `noter()` le font.

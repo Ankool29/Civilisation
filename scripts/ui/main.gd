@@ -77,7 +77,6 @@ func _notification(what: int) -> void:
 func _nouveau_monde(graine: int) -> void:
 	var nw = World.new()
 	Histoire.generer(nw, graine)
-	nw.j_comm = nw.rng.randi() % nw.communautes.size()
 	nw.noter("Tu arrives à %s, voyageur sans attaches. Écoute, observe… ou fais bouger les choses." % nw.communautes[nw.j_comm]["nom"])
 	_installer_monde(nw)
 	Sauvegarde.sauver(w)
@@ -87,13 +86,18 @@ func _installer_monde(nw) -> void:
 	w = nw
 	w.evenement.connect(_sur_evenement)
 	carte.w = w
+	carte.recentrer()
 	_comm_sel = w.j_comm
 	_pnj_sel = -1
 	_conversation = []
 	opt_comm.clear()
-	opt_comm.add_item("Toutes", 0)
-	for c in w.communautes:
-		opt_comm.add_item(c["nom"], c["id"] + 1)
+	opt_comm.add_item("Partout", 0)
+	opt_comm.add_item("Autour de moi", 1)
+	var tri: Array = w.communautes.duplicate()
+	tri.sort_custom(func(a, b): return a["nom"] < b["nom"])
+	for c in tri:
+		opt_comm.add_item(c["nom"], c["id"] + 2)
+	opt_comm.select(1)
 	_chronique_sale = true
 	_pop_liste = -1
 	_jour_sauvegarde = w.jour
@@ -380,6 +384,8 @@ func _maj_joueur() -> void:
 
 func _arrivee() -> void:
 	carte.bandeau("Tu arrives à %s." % w.communautes[w.j_comm]["nom"])
+	carte.recentrer()
+	_chronique_sale = true
 	_choisir_vitesse(0)
 	_afficher_comm(w.j_comm)
 	onglets.current_tab = ONGLET_COMM
@@ -438,7 +444,7 @@ func _avis_txt(a: float) -> String:
 func _construire_chronique() -> void:
 	_chronique_sale = false
 	var imp_min := 1 if chk_important.button_pressed else 0
-	var filtre := opt_comm.get_selected_id() - 1
+	var filtre := opt_comm.get_selected_id()
 	var lignes: PackedStringArray = []
 	var evs: Array = w.evenements
 	for i in range(evs.size() - 1, -1, -1):
@@ -457,9 +463,17 @@ func _construire_chronique() -> void:
 
 
 func _garder(ev: Dictionary, imp_min: int, filtre: int) -> bool:
+	## filtre : 0 partout, 1 autour de moi, n ≥ 2 : la communauté n - 2.
 	if ev["imp"] < imp_min:
 		return false
-	if filtre >= 0 and ev["comm"] != filtre and not filtre in ev["autres"]:
+	if filtre == 1:
+		if ev["comm"] < 0 or w.communautes[ev["comm"]]["detail"]:
+			return true
+		for j in ev["autres"]:
+			if w.communautes[j]["detail"]:
+				return true
+		return ev["imp"] >= 2 and (w.communautes[ev["comm"]]["pos"] as Vector2).distance_to(w.communautes[w.j_comm]["pos"]) < 450
+	if filtre >= 2 and ev["comm"] != filtre - 2 and not (filtre - 2) in ev["autres"]:
 		return false
 	return true
 
@@ -484,39 +498,55 @@ func _afficher_comm(id: int, reconstruire_liste := true) -> void:
 	var divin := chk_divin.button_pressed
 	var c: Dictionary = w.communautes[id]
 	var m: Array = w.membres(id)
+	var pop: int = w.population(id)
+	var detail: bool = c["detail"]
 	_actions_comm(id)
 	var ici: bool = id == w.j_comm and w.j_destination < 0
 	var t := "[font_size=30][b]%s[/b][/font_size]%s\n" % [c["nom"], "  [color=#ffe066](tu es ici)[/color]" if ici else ""]
-	t += "Peuple %s · %d habitants\n" % [w.peuples[c["peuple"]]["nom"], m.size()]
-	if m.is_empty():
+	t += "Peuple %s · %s%d habitants\n" % [w.peuples[c["peuple"]]["nom"], "" if detail else "environ ", pop]
+	if pop == 0:
 		comm_info.text = t + "Plus personne ne vit ici."
 		_vider(comm_liste)
 		return
-	t += "Régime : [b]%s[/b] · chef : %s\n" % [World.REGIMES[c["regime"]], _lien_p(c["chef"])]
+	if not detail:
+		t += "[color=#9ab]Village lointain : on n'en connaît que ce qu'en disent les voyageurs. Approche-toi pour rencontrer ses habitants.[/color]\n"
+	var chef_txt: String = _lien_p(c["chef"]) if detail else str(c["chef_nom"])
+	t += "Régime : [b]%s[/b] · chef : %s\n" % [World.REGIMES[c["regime"]], chef_txt]
 	t += "Légitimité du pouvoir : %s\n" % _jauge(c["legitimite"])
 	t += "Ta réputation ici : %s\n" % _avis_txt(c["reputation"])
-	var reserve: float = c["nourriture"] / maxf(1.0, m.size())
+	var reserve: float = c["nourriture"] / maxf(1.0, pop)
 	t += "Réserves : %d jours de nourriture%s\n" % [int(reserve), " · [color=orange]FAMINE[/color]" if c["en_famine"] else ""]
-	if divin and c["conspirateurs"].size() > 0:
+	if divin and detail and c["conspirateurs"].size() > 0:
 		t += "[color=#e08080]Intrigues : %d conspirateurs dans l'ombre[/color]\n" % c["conspirateurs"].size()
 	t += "\n[b]Cultes[/b]\n"
 	var religions_c: Dictionary = c["religions"]
 	for r in religions_c:
-		t += "• %s : %d (%d %%)\n" % [_rel(r), religions_c[r], roundi(100.0 * religions_c[r] / m.size())]
+		t += "• %s : %d (%d %%)\n" % [_rel(r), religions_c[r], roundi(100.0 * religions_c[r] / maxi(1, pop))]
 	t += "\n[b]Idéaux politiques des habitants[/b]\n"
-	var ideaux := [0, 0, 0, 0, 0]
+	var ideaux := [0.0, 0.0, 0.0, 0.0, 0.0]
 	var adultes := 0
-	for pid in m:
-		if w.age(pid) >= 14:
-			ideaux[w.p_culture[pid * World.N_TRAITS + World.TRAIT_POLITIQUE]] += 1
-			adultes += 1
+	if detail:
+		for pid in m:
+			if w.age(pid) >= 14:
+				ideaux[w.p_culture[pid * World.N_TRAITS + World.TRAIT_POLITIQUE]] += 1
+				adultes += 1
+	elif (c["ideaux"] as Array).size() == 5:
+		ideaux = (c["ideaux"] as Array).duplicate()
+		adultes = 1
 	for i in 5:
-		if ideaux[i] > 0:
+		if ideaux[i] > 0.005:
 			t += "• %s : %d %%%s\n" % [World.REGIMES[i], roundi(100.0 * ideaux[i] / maxi(1, adultes)), " (en place)" if i == c["regime"] else ""]
 	t += "\n[b]Voisins[/b]\n"
-	for o in w.communautes:
+	var voisins: Array = w.communautes.duplicate()
+	var pos_c: Vector2 = c["pos"]
+	voisins.sort_custom(func(a, b): return (a["pos"] as Vector2).distance_to(pos_c) < (b["pos"] as Vector2).distance_to(pos_c))
+	var nv := 0
+	for o in voisins:
 		var j: int = o["id"]
 		if j == id:
+			continue
+		nv += 1
+		if nv > 7 and not c["guerres"].has(j) and not c["allies"].has(j):
 			continue
 		var etat := "paix"
 		if c["guerres"].has(j):
@@ -540,6 +570,11 @@ func _afficher_comm(id: int, reconstruire_liste := true) -> void:
 			n += 1
 			if n >= 6:
 				break
+	if not detail:
+		comm_info.text = t
+		_vider(comm_liste)
+		_pop_liste = -1
+		return
 	t += "\n[b]Habitants[/b] (touche un nom)"
 	comm_info.text = t
 	if reconstruire_liste or _pop_liste != m.size():
