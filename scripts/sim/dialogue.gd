@@ -138,7 +138,7 @@ static func _sujets(w, pid: int, rng: RandomNumberGenerator) -> Array:
 	elif pr["etrangers"] == "accueillant":
 		s.append([0.4, "Tous sont les bienvenus sous le regard %s." % W.de_article(deite)])
 	if pr["tabou"] != "rien":
-		s.append([0.3, "Jamais je ne toucherai à %s : %s l'%s." % [pr["tabou"], deite, _v(deite, "interdit", "interdisent")]])
+		s.append([0.3, "Jamais je ne toucherai %s : %s l'%s." % [W.a_article(pr["tabou"]), deite, _v(deite, "interdit", "interdisent")]])
 	if w.p_role[pid] == W.Role.PRETRE:
 		s.append([1.0, "Viens prier avec nous. %s %s ceux qui les cherchent." % [W.majuscule(deite), _v(deite, "écoute", "écoutent")] if deite.begins_with("les ") else "Viens prier avec nous. %s écoute ceux qui le cherchent." % W.majuscule(deite)])
 	# --- Amis et ennemis --------------------------------------------------

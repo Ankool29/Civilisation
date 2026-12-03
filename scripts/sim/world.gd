@@ -97,6 +97,17 @@ var p_opinion: Array = []    # Dictionary : autre -> opinion [-100, 100]
 var p_croyances: Array = []  # Array de {sur, k, vrai, de, origine, jour}
 var p_souvenirs: Array = []  # Array de {jour, k, ...}
 
+# --- Le Voyageur (joueur) -----------------------------------------------
+const VOYAGEUR := -2
+var j_comm := 0           # communauté où il se trouve
+var j_destination := -1   # en route vers... (-1 = sur place)
+var j_depart := 0
+var j_arrivee := 0
+var j_occupe := 0         # occupé (travail) jusqu'à ce jour
+var j_bourse := 40.0
+var p_avis := PackedFloat32Array()  # avis de chaque habitant sur le Voyageur
+var carnet: Array = []    # {jour, texte} : ce que le Voyageur a appris
+
 var _vivants: Array = []
 var _membres: Array = []
 var _sale := true
@@ -133,7 +144,7 @@ func nouvelle_communaute(nom_c: String, peuple: int, pos: Vector2, religion: int
 		"regime": regime, "chef": -1, "legitimite": 0.6, "nourriture": 0.0,
 		"fertilite": rng.randf_range(0.9, 1.15), "fondation": fondation,
 		"relations": {}, "rancunes": {}, "guerres": {}, "fatigue": {}, "allies": {},
-		"conspirateurs": {}, "treve": {}, "recolte": 1.0, "jours_famine": 0, "en_famine": false, "heros": [],
+		"conspirateurs": {}, "treve": {}, "recolte": 1.0, "reputation": 0.0, "bannit_voyageur": -1, "jours_famine": 0, "en_famine": false, "heros": [],
 		"commerce": {}, "religions": {}, "religion_maj": religion, "culture_dom": [0, 0, 0, 0, 0],
 	})
 	_sale = true
@@ -167,6 +178,7 @@ func ajouter_habitant(comm: int, peuple: int, religion: int, femme: bool, naissa
 	p_parent2.append(-1)
 	p_action.append(Act.TRAVAILLER)
 	p_puni.append(-100000)
+	p_avis.append(0.0)
 	p_opinion.append({})
 	p_croyances.append([])
 	p_souvenirs.append([])
@@ -186,12 +198,35 @@ static func de_article(s: String) -> String:
 	return "de " + s
 
 
+static func a_article(s: String) -> String:
+	## « à » + article : au poisson, à la viande, à l'alcool.
+	if s.begins_with("le "):
+		return "au " + s.substr(3)
+	if s.begins_with("les "):
+		return "aux " + s.substr(4)
+	return "à " + s
+
+
+static func de_nom(n: String) -> String:
+	## « de » élidé devant une voyelle : d'Uldurmin, de Kavoum.
+	return ("d'" if "AEIOUYÉÈaeiouyéè".contains(n.substr(0, 1)) else "de ") + n
+
+
 static func majuscule(s: String) -> String:
 	return s.substr(0, 1).to_upper() + s.substr(1)
 
 
 func nom(pid: int) -> String:
+	if pid == VOYAGEUR:
+		return "le Voyageur"
 	return p_nom[pid] if pid >= 0 and pid < nb else "personne"
+
+
+func noter(texte: String) -> void:
+	## Ajoute une ligne au carnet du Voyageur.
+	carnet.append({"jour": jour, "texte": texte})
+	if carnet.size() > 400:
+		carnet.pop_front()
 
 
 func e(pid: int) -> String:
@@ -357,6 +392,10 @@ func pas() -> void:
 		if p_vivant[pid] == 1:
 			_agir(pid, saison)
 	_consommer()
+	if j_destination >= 0 and jour >= j_arrivee:
+		j_comm = j_destination
+		j_destination = -1
+		noter("Arrivée à %s." % communautes[j_comm]["nom"])
 	if jour % 90 == 0:
 		_recoltes(mini(3, (posmod(jour, JOURS_AN)) / 90))
 	if jour % JOURS_MOIS == 0:
@@ -525,6 +564,8 @@ func _rencontre(a: int, b: int) -> void:
 	if rng.randf() < 0.5:
 		_transmettre(a, b)
 	_calomnier(b, a)
+	if absf(p_avis[b]) > 10.0:
+		p_avis[a] = lerpf(p_avis[a], p_avis[b], 0.03)
 	if p_comm[a] == p_comm[b]:
 		_union(a, b)
 	p_humeur[a] = minf(1.0, p_humeur[a] + 0.02 * perso(a, SOC))
@@ -760,6 +801,7 @@ func _mensuel() -> void:
 	_naissances_et_deces()
 	for c in communautes:
 		c["commerce"].clear()
+		c["reputation"] = float(c["reputation"]) * 0.97
 
 
 func _parts_religion(c: Dictionary) -> void:
@@ -1068,7 +1110,14 @@ func _punir(c: Dictionary, x: int, cr: Dictionary, par: String) -> void:
 		txt = "%s est banni%s de %s pour %s, %s." % [nom(x), e(x), c["nom"], crime, par]
 	if innocent:
 		var o: int = cr.get("origine", -1)
-		txt += " Innocent%s : la rumeur venait de %s." % [e(x), nom(o)] if o >= 0 else " Innocent%s." % e(x)
+		if o == VOYAGEUR:
+			txt += " Innocent%s : la rumeur venait du Voyageur." % e(x)
+		elif o >= 0:
+			txt += " Innocent%s : la rumeur venait de %s." % [e(x), nom(o)]
+		else:
+			txt += " Innocent%s." % e(x)
+	elif int(cr.get("origine", -1)) == VOYAGEUR:
+		txt += " C'est le Voyageur qui avait vu juste."
 	for f in proches(x):
 		if vivant(chef):
 			changer_opinion(f, chef, -40.0)

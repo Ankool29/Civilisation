@@ -4,6 +4,7 @@ extends SceneTree
 
 var main
 var f := 0
+var pid := -1
 
 
 func _initialize() -> void:
@@ -16,18 +17,28 @@ func _process(_d: float) -> bool:
 	if f == 5:
 		main._nouveau_monde(42)
 		main._choisir_vitesse(3)
-	if f == 240:
-		_capture("/tmp/cap_chronique.png")
-		main._afficher_comm(1)
-		main.onglets.current_tab = 1
-	if f == 260:
+	if f == 200:
+		main._choisir_vitesse(0)
 		_capture("/tmp/cap_communaute.png")
-		var m: Array = main.w.membres(1)
-		main._afficher_pnj(m[3])
+		var m: Array = main.w.membres(main.w.j_comm)
+		for q in m:
+			if main.w.age(q) > 25 and main.w.p_croyances[q].size() > 0:
+				pid = q
+				break
+		main._afficher_pnj(pid)
 		main.onglets.current_tab = 2
-		main._parler()
-	if f == 280:
+		main._intention(pid, "rumeurs")
+		main._intention(pid, "chef")
+		main._intention(pid, "cadeau")
+	if f == 215:
 		_capture("/tmp/cap_habitant.png")
+		main._choisir_cible(pid, "rumeur")
+	if f == 225:
+		_capture("/tmp/cap_choix.png")
+		main.choix_fond.visible = false
+		main.onglets.current_tab = 3
+	if f == 240:
+		_capture("/tmp/cap_carnet.png")
 		return true
 	return false
 

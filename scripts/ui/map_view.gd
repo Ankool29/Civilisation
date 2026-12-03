@@ -6,6 +6,32 @@ signal communaute_choisie(id: int)
 
 var w
 var selection := -1
+var _bandeau := ""
+var _bandeau_t := 0.0
+
+
+func bandeau(texte: String) -> void:
+	## Affiche un événement majeur en haut de la carte pendant quelques secondes.
+	_bandeau = texte
+	_bandeau_t = 6.0
+	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	if _bandeau_t > 0.0:
+		_bandeau_t -= delta
+		if _bandeau_t <= 0.0:
+			queue_redraw()
+
+
+func position_voyageur() -> Vector2:
+	if w.j_destination >= 0:
+		var a: Vector2 = w.communautes[w.j_comm]["pos"]
+		var b: Vector2 = w.communautes[w.j_destination]["pos"]
+		var t := clampf(float(w.jour - w.j_depart) / maxf(1.0, w.j_arrivee - w.j_depart), 0.0, 1.0)
+		return _vers_ecran(a.lerp(b, t))
+	var c: Dictionary = w.communautes[w.j_comm]
+	return _vers_ecran(c["pos"]) + Vector2(_rayon(c) * 0.75, -_rayon(c) * 0.75)
 
 
 func _vers_ecran(p: Vector2) -> Vector2:
@@ -71,6 +97,18 @@ func _draw() -> void:
 			etat = "agitation"
 		if etat != "":
 			draw_string(police, p + Vector2(-110, rad + 48), etat, HORIZONTAL_ALIGNMENT_CENTER, 220, 18, Color(1.0, 0.6, 0.2))
+	# Le Voyageur
+	if w.j_destination >= 0:
+		draw_dashed_line(_vers_ecran(w.communautes[w.j_comm]["pos"]), _vers_ecran(w.communautes[w.j_destination]["pos"]), Color(1, 1, 1, 0.6), 2.0, 8.0)
+	var pv := position_voyageur()
+	draw_circle(pv, 11, Color(0.1, 0.1, 0.1))
+	draw_circle(pv, 8, Color(1.0, 0.9, 0.4))
+	draw_string(police, pv + Vector2(-40, -14), "toi", HORIZONTAL_ALIGNMENT_CENTER, 80, 16, Color(1.0, 0.9, 0.4))
+	# Bandeau d'événement majeur
+	if _bandeau_t > 0.0:
+		var h := police.get_multiline_string_size(_bandeau, HORIZONTAL_ALIGNMENT_LEFT, size.x - 24, 19).y + 16
+		draw_rect(Rect2(0, 0, size.x, h), Color(0.05, 0.05, 0.05, 0.85))
+		draw_multiline_string(police, Vector2(12, 24), _bandeau, HORIZONTAL_ALIGNMENT_LEFT, size.x - 24, 19, -1, Color(1.0, 0.85, 0.5))
 	# Légende des cultes présents
 	var presents := {}
 	for c in w.communautes:

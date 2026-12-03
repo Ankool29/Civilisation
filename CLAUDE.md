@@ -13,6 +13,11 @@ Le joueur n'a qu'un téléphone : il teste dans l'éditeur Godot Android. Écris
   agissent sur ce qu'ils croient. Les souvenirs (`p_souvenirs`) alimentent les dialogues.
 - `history_gen.gd` : génère le monde et 150 ans d'histoire au niveau des communautés.
 - `dialogue.gd` : modèles de phrases ; `contexte()` prépare les données pour une future IA.
+- `joueur.gd` : le Voyageur (joueur). État `j_*`, `p_avis`, `carnet` dans world.gd ;
+  `VOYAGEUR = -2` sert d'identifiant (source/origine d'une rumeur). `agir()` renvoie
+  {joueur, pnj, effet}.
+- `sauvegarde.gd` : enregistre toutes les variables de script du monde (sauf `_*` et `rng`).
+  Changer `VERSION` si le format change de façon incompatible.
 - Événements : `w.journal(imp, comm, texte, autres)` ; imp 0 anecdote, 1 notable, 2 majeur.
 
 ## Pièges GDScript
@@ -22,4 +27,5 @@ Le joueur n'a qu'un téléphone : il teste dans l'éditeur Godot Android. Écris
 ## Tester
 - `godot --headless --path . -s tests/run_sim.gd -- <graine> <années>` (rediriger stdin
   depuis /dev/null pour ne pas bloquer sur le débogueur en cas d'erreur).
+- `tests/test_joueur.gd` : intentions, voyage, sauvegarde/rechargement déterministe.
 - Captures : `xvfb-run godot --path . --resolution 720x1280 -s tests/capture.gd`.
