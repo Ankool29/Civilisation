@@ -6,8 +6,8 @@ extends RefCounted
 ##
 ## Calcule aussi où se trouve chaque habitant selon l'heure et son action du jour.
 
-const L := 72
-const H := 54
+const L := 84
+const H := 66
 
 enum T { HERBE, ARBRE, CHEMIN, PAVE, MUR, PORTE, PLANCHER, CHAMP, PUITS, AUTEL, MEUBLE }
 
@@ -20,6 +20,8 @@ var maisons: Array = []        # {rect: Rect2i, porte: Vector2i, interieur: Arra
 var temple_int: Array = []
 var salle_int: Array = []      # grande maison du chef
 var porte_salle := Vector2i.ZERO
+var rect_temple := Rect2i()
+var rect_salle := Rect2i()
 var place: Array = []
 var champs: Array = []
 var recoins: Array = []        # derrière les maisons : on y complote
@@ -59,7 +61,8 @@ func _poser(p: Vector2i, t: int, c: String, col: Color) -> void:
 
 
 func _libre(r: Rect2i) -> bool:
-	for y in range(r.position.y - 1, r.end.y + 1):
+	## Libre autour, avec 3 cases devant la façade nord (place pour le toit de la maison au sud).
+	for y in range(r.position.y - 3, r.end.y + 1):
 		for x in range(r.position.x - 1, r.end.x + 1):
 			var p := Vector2i(x, y)
 			if not dans(p) or x < 3 or y < 3 or x >= L - 3 or y >= H - 3:
@@ -136,6 +139,7 @@ func _generer(w, comm: int) -> void:
 	# Le temple au nord de la place
 	var deite: String = w.religions[c["religion_maj"]]["deite"]
 	var rt := Rect2i(cx - 6, cy - 13, 13, 9)
+	rect_temple = rt
 	temple_int = _batiment(rt, true, Vector2i(cx, cy - 5), Color("6a6050"))
 	_poser(Vector2i(cx, cy - 11), T.AUTEL, SYMBOLES_DEITE.get(deite, "†"), w.religions[c["religion_maj"]]["couleur"])
 	temple_int.erase(Vector2i(cx, cy - 11))
@@ -145,6 +149,7 @@ func _generer(w, comm: int) -> void:
 			temple_int.erase(Vector2i(x, y))
 	# La grande maison du chef, à l'est
 	var rs := Rect2i(cx + 9, cy - 10, 9, 7)
+	rect_salle = rs
 	porte_salle = Vector2i(cx + 13, cy - 4)
 	salle_int = _batiment(rs, true, porte_salle, Color("6a5848"))
 	_poser(Vector2i(cx + 13, cy - 8), T.MEUBLE, "Ψ", Color("e0c060"))
@@ -305,7 +310,7 @@ func cible(w, pid: int) -> Vector2i:
 		return (temple_int[h % temple_int.size()] if h % 3 == 0 else place[h % place.size()])
 	if mn < 480 or mn >= 1140:
 		# Matin et soir : devant chez soi, ou sur la place pour les sociables
-		if w.perso(pid, w.SOC) > 0.55 or age < 14:
+		if (w.perso(pid, w.SOC) > 0.55 or age < 14) and h % 3 == 0:
 			return place[(h / 7) % place.size()]
 		var porte: Vector2i = maison["porte"]
 		for d in [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]:
@@ -336,7 +341,23 @@ func cible(w, pid: int) -> Vector2i:
 				return maisons[h % maisons.size()]["porte"]
 		8:  # joue
 			return place[h % place.size()]
-	return place[h % place.size()]
+	# Discussions, fêtes privées, jeux : sur la place pour certains, devant chez soi ou chez un voisin pour les autres
+	if h % 3 == 0:
+		return place[h % place.size()]
+	var autre: Dictionary = maisons[(h / 5) % maisons.size()] if h % 3 == 1 and not maisons.is_empty() else maison
+	return _devant(autre["porte"], h)
+
+
+func _devant(porte: Vector2i, h: int) -> Vector2i:
+	## Une case libre juste devant une porte.
+	var dirs := [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]
+	for k in 4:
+		var d: Vector2i = dirs[(k + h) % 4]
+		for n in [1, 2]:
+			var q: Vector2i = porte + d * n + Vector2i((h % 3) - 1, 0) * (n - 1)
+			if praticable(q) and type[i(q)] != T.PLANCHER:
+				return q
+	return porte
 
 
 func _vers_centre(e: Vector2i, n: int) -> Vector2i:

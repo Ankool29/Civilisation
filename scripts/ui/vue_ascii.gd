@@ -507,26 +507,72 @@ func _composer() -> void:
 	_scene.fill(Color.BLACK)
 	var saison := _saison()
 	var image_eau := int(Time.get_ticks_msec() / 700) % 3
+	var r := Rect2i(0, 0, Sprites.MX, Sprites.MY)
 	var occupes := {}
 	if au_village:
 		for pid in pnj_pos:
 			occupes[pnj_pos[pid]] = pid
-	var r := Rect2i(0, 0, Sprites.MX, Sprites.MY)
+	# 1) Le sol, vu de dessus
 	for j in ny:
 		for k in nx:
 			var c := Vector2i(x0 + k, y0 + j)
-			var dst := Vector2i(k * Sprites.MX, j * Sprites.MY)
-			var im: Image = _sprite_case(c, saison, image_eau)
-			if im == null:
+			var im: Image = _sprite_case(c, saison, image_eau, au_village)
+			if im != null:
+				_scene.blit_rect(im, r, Vector2i(k * Sprites.MX, j * Sprites.MY))
+	if not au_village:
+		# Carte du monde : sprites vus de dessus, personnages compris
+		for j in ny:
+			for k in nx:
+				if Vector2i(x0 + k, y0 + j) == joueur:
+					_scene.blend_rect(sprites.obtenir("voyageur", func(): return Sprites.personne(Color("60d8ff"), Sprites.PEAUX[0], 3, false, false)), r, Vector2i(k * Sprites.MX, j * Sprites.MY))
+	else:
+		# 2) Les volumes en 3/4 (Blender), du fond vers l'avant
+		var objets: Array = []  # [profondeur, image, position du point d'ancrage en micro-pixels]
+		var origine := Vector2(x0, y0)
+		var vue := Rect2i(x0 - 4, y0 - 2, nx + 8, ny + 10)
+		var dedans := _batiment_du_joueur()
+		for idx in vcarte.maisons.size():
+			var m: Dictionary = vcarte.maisons[idx]
+			var rect: Rect2i = m["rect"]
+			if rect == dedans or not vue.intersects(rect):
 				continue
-			_scene.blit_rect(im, r, dst)
-			if occupes.has(c):
-				var pid: int = occupes[c]
-				_scene.blend_rect(_sprite_pnj(pid), r, dst)
-				if pid == selection:
-					_scene.blend_rect(sprites.obtenir("cadre", Sprites.selection_cadre), r, dst)
-			elif c == joueur:
-				_scene.blend_rect(sprites.obtenir("voyageur", func(): return Sprites.personne(Color("60d8ff"), Sprites.PEAUX[0], 3, false, false)), r, dst)
+			var toit: String = ["chaume", "tuiles", "ardoise"][absi(hash(vcarte.cid * 31 + idx)) % 3]
+			var sud: bool = (m["porte"] as Vector2i).y == rect.end.y - 1
+			objets.append([rect.end.y, "maison_%s_%s" % [toit, "s" if sud else "n"], Vector2(rect.position) + Vector2(rect.size) / 2.0])
+		for b in [[vcarte.rect_temple, "temple"], [vcarte.rect_salle, "salle_chef"]]:
+			var rb: Rect2i = b[0]
+			if rb != dedans and vue.intersects(rb):
+				objets.append([rb.end.y, b[1], Vector2(rb.position) + Vector2(rb.size) / 2.0])
+		for y in range(vue.position.y, vue.end.y):
+			for x in range(vue.position.x, vue.end.x):
+				var c := Vector2i(x, y)
+				if not vcarte.dans(c):
+					continue
+				var t: int = vcarte.type[vcarte.i(c)]
+				if t == VillageCarte.T.ARBRE:
+					objets.append([y + 1, "arbre_%d_%d" % [saison, absi(x * 7 + y * 3) % 2], Vector2(x + 0.5, y + 0.5)])
+				elif t == VillageCarte.T.PUITS:
+					objets.append([y + 1, "puits", Vector2(x + 0.5, y + 0.5)])
+				if occupes.has(c):
+					objets.append([y + 1.01, occupes[c], Vector2(x + 0.5, y + 0.5)])
+				elif c == joueur:
+					objets.append([y + 1.01, -2, Vector2(x + 0.5, y + 0.5)])
+		objets.sort_custom(func(a, b): return a[0] < b[0])
+		for ob in objets:
+			var im: Image
+			var anc: Vector2
+			if ob[1] is String:
+				im = sprites.objet(ob[1])
+				anc = Sprites.ancre(ob[1])
+			else:
+				var pid: int = ob[1]
+				im = _image_pnj_3d(pid)
+				anc = Sprites.ancre("pnj_villageois_fixe")
+			var p: Vector2 = ((ob[2] as Vector2) - origine) * Vector2(Sprites.MX, Sprites.MY) - anc
+			_scene.blend_rect(im, Rect2i(Vector2i.ZERO, im.get_size()), Vector2i(roundi(p.x), roundi(p.y)))
+			if not (ob[1] is String) and ob[1] == selection:
+				var cs := Vector2i(floori((ob[2] as Vector2).x) - x0, floori((ob[2] as Vector2).y) - y0)
+				_scene.blend_rect(sprites.obtenir("cadre", Sprites.selection_cadre), r, cs * Vector2i(Sprites.MX, Sprites.MY))
 	_scene_tex.update(_scene)
 	var mat := _rendu.material as ShaderMaterial
 	mat.set_shader_parameter("scene_taille", Vector2(iw, ih))
@@ -538,7 +584,7 @@ func _composer() -> void:
 	mat.set_shader_parameter("rayon_lanterne", cel.x * 6.0)
 
 
-func _sprite_case(c: Vector2i, saison: int, image_eau: int) -> Image:
+func _sprite_case(c: Vector2i, saison: int, image_eau: int, volumes := false) -> Image:
 	var v := absi(c.x * 7 + c.y * 13) % 6
 	if au_village:
 		if not vcarte.dans(c):
@@ -548,6 +594,8 @@ func _sprite_case(c: Vector2i, saison: int, image_eau: int) -> Image:
 			VillageCarte.T.HERBE:
 				return sprites.obtenir("h%d%d" % [v, saison], func(): return Sprites.herbe(v, saison))
 			VillageCarte.T.ARBRE:
+				if volumes:  # l'arbre 3/4 sera posé par-dessus
+					return sprites.obtenir("h%d%d" % [v, saison], func(): return Sprites.herbe(v, saison))
 				return sprites.obtenir("a%d%d" % [v, saison], func(): return Sprites.arbre_village(v, saison))
 			VillageCarte.T.CHEMIN:
 				return sprites.obtenir("r%d%d" % [v, saison], func(): return Sprites.route(v, saison))
@@ -564,6 +612,8 @@ func _sprite_case(c: Vector2i, saison: int, image_eau: int) -> Image:
 				var y2 := c.y % 2
 				return sprites.obtenir("c%d%d%d" % [v, saison, y2], func(): return Sprites.champ(v, saison, 0, y2))
 			VillageCarte.T.PUITS:
+				if volumes:
+					return sprites.obtenir("p%d" % v, func(): return Sprites.pave(v))
 				return sprites.obtenir("puits", func(): return Sprites.puits(0))
 			VillageCarte.T.AUTEL:
 				var col: Color = vcarte.coul[vcarte.i(c)]
@@ -601,6 +651,34 @@ func _sprite_case(c: Vector2i, saison: int, image_eau: int) -> Image:
 		Terrain.T.SABLE:
 			return sprites.obtenir("s%d" % vg, func(): return Sprites.sable(vg))
 	return null
+
+
+func _batiment_du_joueur() -> Rect2i:
+	## Le bâtiment où se trouve le Voyageur : on n'en dessine pas le toit (on voit l'intérieur).
+	for m in vcarte.maisons:
+		if (m["rect"] as Rect2i).has_point(joueur):
+			return m["rect"]
+	for rb in [vcarte.rect_temple, vcarte.rect_salle]:
+		if (rb as Rect2i).has_point(joueur):
+			return rb
+	return Rect2i(-9, -9, 0, 0)
+
+
+func _image_pnj_3d(pid: int) -> Image:
+	if pid == -2:
+		return sprites.pnj_3d("villageois", Color("60d8ff"), Sprites.PEAUX[0])
+	var habit: Color = w.religion_de(pid)["couleur"]
+	var peau: Color = Sprites.PEAUX[int(w.peuples[w.p_peuple[pid]]["syl"]) % Sprites.PEAUX.size()]
+	var role := "villageois"
+	if w.communautes[w.p_comm[pid]]["chef"] == pid:
+		role = "chef"
+	elif w.p_role[pid] == 2:
+		role = "pretre"
+	elif w.age(pid) < 14:
+		role = "enfant"
+	else:
+		habit = habit.darkened(0.1 * (pid % 3))  # un peu de variété dans les habits
+	return sprites.pnj_3d(role, habit, peau)
 
 
 func _sprite_pnj(pid: int) -> Image:

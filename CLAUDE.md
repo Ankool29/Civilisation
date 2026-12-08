@@ -28,6 +28,11 @@ Le joueur n'a qu'un téléphone : il teste dans l'éditeur Godot Android. Écris
   0,45 pour les sols, 1 pour les objets et personnages), `ui/rendu_detaille.gdshader` (micro-pixel →
   caractère de `polices/rampe.png`), `vue_ascii._composer()` assemble la scène visible chaque redessin.
   Les textes par-dessus (en-tête, messages, noms, chemin) sont dessinés dans `_calque`.
+- Volumes 3/4 (village, rendu détaillé) : sprites Blender dans `images/sprites/` (générés par
+  `outils/blender/sprites_jeu.py`, `pip install bpy`). 1 unité Blender = 1 case ; caméra ortho 45°
+  puis étirement vertical : le sol garde la grille (10×6 micro-pixels par case). `objets.gd` donne
+  taille et ancrage (centre de l'emprise au sol). `_composer()` : sol d'abord, puis objets triés par
+  le bord avant de leur emprise. Habitants en 3 calques (habit/peau teintés, fixe).
 - `societe.gd` : interactions sociales (fonctions statiques sur `w`, appelées depuis world.gd :
   `mensuel`, `union_lointaine`, `rixe`, `demander_aide`, `imposer_tribut`). Ne preload pas world.gd.
 - Textes : passer par `W.elider()` (« de Uribar » → « d'Uribar ») ; `journal()` et `noter()` le font.

@@ -19,8 +19,13 @@ func _process(_d: float) -> bool:
 		main._choisir_vitesse(0)
 		main.w.minute = 600
 		main.vue.avancer_minutes(5)
+	if f == 25:
+		main.vue.avancer_minutes(240)
 	if f == 30:
 		_capture("/tmp/cap_village.png")
+		var sc: Image = main.vue._scene.duplicate()
+		sc.resize(sc.get_width() * 4, sc.get_height() * 4, Image.INTERPOLATE_NEAREST)
+		sc.save_png("/tmp/scene.png")
 
 		# Aller parler à un adulte de la place
 		for q in main.vue.pnj_pos:
@@ -28,6 +33,14 @@ func _process(_d: float) -> bool:
 				pid = q
 				break
 		main.vue._viser_pnj(pid)
+	if f == 32:
+		main.vue.decalage = Vector2(-6, 9)
+		main.vue.taille = 22
+		main.vue.queue_redraw()
+	if f == 36:
+		_capture("/tmp/cap_maisons.png")
+		main.vue.decalage = Vector2.ZERO
+		main.vue.taille = 28
 	if f == 200:
 		if main.onglets.current_tab == 2:
 			main._intention(pid, "bavarder")

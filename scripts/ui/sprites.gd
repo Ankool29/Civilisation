@@ -209,7 +209,7 @@ static func pave(v: int) -> Image:
 	for y in MY:
 		for x in MX:
 			var joint := (y % 3 == 2) and (x + y) % 4 == 0
-			im.set_pixel(x, y, Color("707068") if joint else _var(Color("8a8a84"), x, y, v, 0.05))
+			im.set_pixel(x, y, Color("707068") if joint else _var(Color("6e6e68"), x, y, v, 0.05))
 	return _discret(im)
 
 
@@ -364,3 +364,54 @@ static func selection_cadre() -> Image:
 		im.set_pixel(0, y, Color(1, 1, 1, 0.9))
 		im.set_pixel(MX - 1, y, Color(1, 1, 1, 0.9))
 	return im
+
+
+# ======================================================================
+# Sprites 3/4 rendus avec Blender (images/sprites/, voir outils/blender/sprites_jeu.py)
+# ======================================================================
+
+const DOSSIER := "res://images/sprites/"
+const Objets := preload("res://images/sprites/objets.gd")
+
+
+func objet(nom: String) -> Image:
+	## Image d'un objet 3/4 (RGBA8), chargée une seule fois.
+	var cle := "3d_" + nom
+	if not _cache.has(cle):
+		var tex: Texture2D = load(DOSSIER + nom + ".png")
+		var im := tex.get_image()
+		if im.is_compressed():
+			im.decompress()
+		im.convert(Image.FORMAT_RGBA8)
+		_cache[cle] = im
+	return _cache[cle]
+
+
+static func ancre(nom: String) -> Vector2:
+	return Objets.OBJETS[nom]["ancre"]
+
+
+static func _teinter(im: Image, c: Color) -> Image:
+	## Multiplie un calque blanc ombré par une couleur (habit, teint).
+	var r: Image = im.duplicate()
+	for y in r.get_height():
+		for x in r.get_width():
+			var p := r.get_pixel(x, y)
+			if p.a > 0.0:
+				r.set_pixel(x, y, Color(p.r * c.r, p.g * c.g, p.b * c.b, p.a))
+	return r
+
+
+func pnj_3d(role: String, habit: Color, peau: Color) -> Image:
+	## Habitant 3/4 : calques habit (teinté par le culte) + peau (teint) + fixe (cheveux, braies).
+	var cle := "pnj3d_%s_%s_%s" % [role, habit.to_html(), peau.to_html()]
+	if not _cache.has(cle):
+		var fixe := objet("pnj_%s_fixe" % role)
+		var im := Image.create(fixe.get_width(), fixe.get_height(), false, Image.FORMAT_RGBA8)
+		im.fill(Color(0, 0, 0, 0))
+		var r := Rect2i(Vector2i.ZERO, fixe.get_size())
+		im.blend_rect(fixe, r, Vector2i.ZERO)
+		im.blend_rect(_teinter(objet("pnj_%s_habit" % role), habit), r, Vector2i.ZERO)
+		im.blend_rect(_teinter(objet("pnj_%s_peau" % role), peau), r, Vector2i.ZERO)
+		_cache[cle] = im
+	return _cache[cle]

@@ -43,6 +43,18 @@ Tu incarnes un étranger qui va de village en village (point jaune « toi » sur
 - **Sauvegarde automatique** chaque mois de jeu et quand l'appli passe en arrière-plan.
   « Nouveau » (deux appuis) recrée un monde.
 
+## Volumes 3/4 modélisés dans Blender (rendu hybride)
+
+- Dans les villages, le sol reste vu de dessus, mais les **maisons** (chaume, tuiles ou ardoise),
+  le **temple** à colonnade, la **maison du chef**, le **puits**, les **arbres** (selon la saison)
+  et les **habitants** sont des modèles 3D rendus de trois-quarts avec leurs ombres, puis passés
+  au même shader ASCII. Ils sont dessinés du fond vers l'avant : on passe derrière une maison.
+- Quand le Voyageur entre dans un bâtiment, son toit disparaît pour montrer l'intérieur.
+- Les habits sont teintés à la couleur du culte, le teint selon le peuple.
+- Modèles et rendus : `outils/blender/sprites_jeu.py` (module Python `bpy`), images dans
+  `images/sprites/` et description (taille, ancrage) dans `images/sprites/objets.gd`.
+  Pour refaire un groupe : `python3 outils/blender/sprites_jeu.py . maisons` (ou batiments, arbres, pnj).
+
 ## Rendu ASCII détaillé
 
 - Chaque case est une petite image en pixel art (10 × 6), dessinée par du code (`scripts/ui/sprites.gd`) :
